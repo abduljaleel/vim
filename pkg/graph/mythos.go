@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"sort"
+	"strings"
 )
 
 // MythosReport is the JSON document emitted by a Mythos discovery run.
@@ -29,6 +31,18 @@ type MythosReport struct {
 	Source    string          `json:"source"`
 	Generated string          `json:"generated,omitempty"`
 	Findings  []MythosFinding `json:"findings"`
+
+	// Skipped lists findings that could not be used, and why.
+	Skipped []SkippedFinding `json:"-"`
+	// Warnings lists problems that did not stop a finding being used, such as
+	// fields VIM does not know.
+	Warnings []string `json:"-"`
+}
+
+// SkippedFinding is a finding left out of the graph.
+type SkippedFinding struct {
+	ID     string // the finding's id, or "finding N" (1-based) if it has none
+	Reason string
 }
 
 // MythosFinding is a single vulnerability discovered by Mythos.
@@ -49,29 +63,106 @@ type MythosTarget struct {
 	SWHID string `json:"swhid,omitempty"`
 }
 
-// ParseMythosReport decodes a Mythos report and validates that every finding
-// is usable (has an ID and a resolvable target).
+// ParseMythosReport decodes a Mythos report. A finding that cannot be used (no
+// ID, no resolvable target, wrong types) is recorded in Skipped, and unknown
+// fields are recorded in Warnings, so one bad entry does not hide the others.
+// It fails only if the report is not valid JSON or no finding is usable.
 func ParseMythosReport(r io.Reader) (*MythosReport, error) {
-	dec := json.NewDecoder(r)
-	dec.DisallowUnknownFields()
-
-	var report MythosReport
-	if err := dec.Decode(&report); err != nil {
+	var raw json.RawMessage
+	if err := json.NewDecoder(r).Decode(&raw); err != nil {
 		return nil, fmt.Errorf("decoding Mythos report: %w", err)
 	}
-	if len(report.Findings) == 0 {
+	var envelope struct {
+		Source    string            `json:"source"`
+		Generated string            `json:"generated"`
+		Findings  []json.RawMessage `json:"findings"`
+	}
+	if err := json.Unmarshal(raw, &envelope); err != nil {
+		return nil, fmt.Errorf("decoding Mythos report: %w", err)
+	}
+	if len(envelope.Findings) == 0 {
 		return nil, fmt.Errorf("no findings in Mythos report")
 	}
+
+	report := &MythosReport{Source: envelope.Source, Generated: envelope.Generated}
 	if report.Source == "" {
 		report.Source = "mythos"
 	}
-	for i, f := range report.Findings {
-		if f.ID == "" {
-			return nil, fmt.Errorf("finding %d has no id", i)
+	for _, field := range unknownFields(raw, "source", "generated", "findings") {
+		report.Warnings = append(report.Warnings, fmt.Sprintf("ignored unknown field %q", field))
+	}
+
+	for i, rawFinding := range envelope.Findings {
+		var f MythosFinding
+		err := json.Unmarshal(rawFinding, &f)
+		label := f.ID
+		if label == "" {
+			label = fmt.Sprintf("finding %d", i+1)
 		}
-		if f.Target.SWHID == "" && f.Target.Path == "" {
-			return nil, fmt.Errorf("finding %s: target needs a swhid or a path", f.ID)
+		switch {
+		case err != nil:
+			report.Skip(label, err.Error())
+			continue
+		case f.ID == "":
+			report.Skip(label, "no id")
+			continue
+		case f.Target.SWHID == "" && f.Target.Path == "":
+			report.Skip(label, "target needs a swhid or a path")
+			continue
+		}
+
+		unknown := unknownFields(rawFinding, "id", "severity", "summary", "target")
+		var nested struct {
+			Target json.RawMessage `json:"target"`
+		}
+		if err := json.Unmarshal(rawFinding, &nested); err == nil {
+			for _, field := range unknownFields(nested.Target, "purl", "path", "swhid") {
+				unknown = append(unknown, "target."+field)
+			}
+		}
+		for _, field := range unknown {
+			report.Warnings = append(report.Warnings, fmt.Sprintf("%s: ignored unknown field %q", label, field))
+		}
+		report.Findings = append(report.Findings, f)
+	}
+
+	if len(report.Findings) == 0 {
+		return nil, report.NoneUsable()
+	}
+	return report, nil
+}
+
+// Skip records a finding that cannot be used.
+func (r *MythosReport) Skip(id, reason string) {
+	r.Skipped = append(r.Skipped, SkippedFinding{ID: id, Reason: reason})
+}
+
+// NoneUsable returns an error listing why every finding was skipped.
+func (r *MythosReport) NoneUsable() error {
+	reasons := make([]string, 0, len(r.Skipped))
+	for _, s := range r.Skipped {
+		reasons = append(reasons, s.ID+": "+s.Reason)
+	}
+	return fmt.Errorf("no usable findings in Mythos report: %s", strings.Join(reasons, "; "))
+}
+
+// unknownFields returns the sorted keys of a JSON object that are not in known.
+// Like encoding/json, it ignores case when matching names.
+func unknownFields(object json.RawMessage, known ...string) []string {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(object, &fields); err != nil {
+		return nil
+	}
+	var unknown []string
+	for name := range fields {
+		isKnown := false
+		for _, k := range known {
+			isKnown = isKnown || strings.EqualFold(name, k)
+		}
+		if !isKnown {
+			unknown = append(unknown, name)
 		}
 	}
-	return &report, nil
+	sort.Strings(unknown)
+	return unknown
 }

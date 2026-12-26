@@ -101,3 +101,74 @@ func TestScanSkipsVersionControlDirectories(t *testing.T) {
 	// a.c, b.c and ci.yml: only version-control internals are left out.
 	wantContains(t, stdout, "Occurrences (observed copies): 3")
 }
+
+func TestBadFindingsDoNotHideGoodOnes(t *testing.T) {
+	report := writeReport(t, `{
+	  "generator": "mythos/2",
+	  "findings": [
+	    {"id": "GONE", "target": {"path": "upstream/deleted.go"}},
+	    {"id": "NO-TARGET", "target": {}},
+	    {"target": {"path": "upstream/parse.go"}},
+	    {"id": "BAD-SWHID", "target": {"swhid": "nonsense"}},
+	    {"id": "BAD-TYPE", "severity": 7, "target": {"path": "upstream/parse.go"}},
+	    {"id": "GOOD", "severity": "high", "cwe": "CWE-787",
+	     "target": {"path": "upstream/parse.go", "line": 50}},
+	    {"id": "GOOD", "target": {"path": "upstream/parse.go"}}
+	  ]
+	}`)
+
+	for _, command := range []string{"ingest", "query"} {
+		stdout, stderr, code := runCLI(t, command, report, demoCorpus)
+		if code != exitPartial {
+			t.Errorf("%s: want exit %d for a partly processed report, got %d", command, exitPartial, code)
+		}
+		wantContains(t, stdout, "GOOD")
+		wantContains(t, stderr,
+			"Skipped 6 of 7 findings",
+			"GONE: reading target upstream/deleted.go",
+			"NO-TARGET: target needs a swhid or a path",
+			"finding 3: no id",
+			"BAD-SWHID: invalid SWHID",
+			"BAD-TYPE: ",
+			"GOOD: duplicate vulnerability ID",
+			`ignored unknown field "generator"`,
+			`GOOD: ignored unknown field "cwe"`,
+			`GOOD: ignored unknown field "target.line"`,
+		)
+	}
+}
+
+func TestExitStatus(t *testing.T) {
+	cases := []struct {
+		name, report string
+		want         int
+	}{
+		{"unknown fields only", `{"x": 1, "findings": [{"id": "A", "cwe": 1, "target": {"path": "upstream/parse.go"}}]}`, 0},
+		{"some skipped", `{"findings": [{"id": "A", "target": {"path": "upstream/parse.go"}}, {"id": "B", "target": {"path": "no"}}]}`, exitPartial},
+		{"all skipped", `{"findings": [{"id": "B", "target": {"path": "no"}}]}`, 1},
+		{"not JSON", `nope`, 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, stderr, code := runCLI(t, "query", writeReport(t, tc.report), demoCorpus)
+			if code != tc.want {
+				t.Errorf("want exit %d, got %d: %s", tc.want, code, stderr)
+			}
+		})
+	}
+}
+
+func TestQueryForASkippedFindingSaysWhy(t *testing.T) {
+	report := writeReport(t, `{"findings": [
+	  {"id": "A", "target": {"path": "upstream/parse.go"}}, {"id": "B", "target": {"path": "no"}}]}`)
+
+	_, stderr, code := runCLI(t, "query", report, demoCorpus, "B")
+	if code != 1 {
+		t.Errorf("want exit 1, got %d", code)
+	}
+	wantContains(t, stderr, "B: reading target no")
+
+	if _, _, code := runCLI(t, "query", report, demoCorpus, "A"); code != exitPartial {
+		t.Errorf("want exit %d, got %d", exitPartial, code)
+	}
+}

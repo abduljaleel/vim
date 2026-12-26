@@ -26,6 +26,11 @@ import (
 // version is set at build time via -ldflags.
 var version = "0.0.0-dev"
 
+// exitPartial is the exit status when a report was processed but some of its
+// findings had to be skipped. A script can tell this from success (0), where
+// every finding was used, and from failure (1), where there is no result.
+const exitPartial = 2
+
 func main() {
 	if len(os.Args) < 2 {
 		printUsage()
@@ -174,6 +179,27 @@ func runIngest(args []string) {
 		fmt.Printf("  - %s [%s] -> %d identical copies, %d related units to review\n",
 			v.ID, strings.ToUpper(v.Severity), confirmed, review)
 	}
+	exitWithProblems(report)
+}
+
+// exitWithProblems prints what was ignored or skipped in the report to stderr,
+// after the results, and exits with exitPartial if any finding was skipped.
+func exitWithProblems(report *graph.MythosReport) {
+	if len(report.Warnings) > 0 {
+		fmt.Fprintf(os.Stderr, "\nWarnings about the report (%d):\n", len(report.Warnings))
+		for _, w := range report.Warnings {
+			fmt.Fprintf(os.Stderr, "  - %s\n", w)
+		}
+	}
+	if len(report.Skipped) == 0 {
+		return
+	}
+	fmt.Fprintf(os.Stderr, "\nSkipped %d of %d findings, so these results are incomplete:\n",
+		len(report.Skipped), len(report.Skipped)+len(report.Findings))
+	for _, s := range report.Skipped {
+		fmt.Fprintf(os.Stderr, "  - %s: %s\n", s.ID, s.Reason)
+	}
+	os.Exit(exitPartial)
 }
 
 // runQuery prints the full blast radius for one finding, or all of them.
@@ -184,7 +210,7 @@ func runQuery(args []string) {
 	}
 	reportPath, corpusDir := args[0], args[1]
 
-	g, _, err := buildGraph(reportPath, corpusDir)
+	g, report, err := buildGraph(reportPath, corpusDir)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "query: %v\n", err)
 		os.Exit(1)
@@ -194,10 +220,16 @@ func runQuery(args []string) {
 	if len(args) > 2 {
 		v, impacts, err := g.BlastRadius(args[2])
 		if err != nil {
+			for _, s := range report.Skipped {
+				if s.ID == args[2] {
+					err = fmt.Errorf("%s: %s", s.ID, s.Reason)
+				}
+			}
 			fmt.Fprintf(os.Stderr, "query: %v\n", err)
 			os.Exit(1)
 		}
 		printBlastRadius(g, v, impacts)
+		exitWithProblems(report)
 		return
 	}
 	targets = g.Vulnerabilities()
@@ -212,6 +244,7 @@ func runQuery(args []string) {
 		}
 		printBlastRadius(g, v, impacts)
 	}
+	exitWithProblems(report)
 }
 
 // runLineage prints the lineage neighbourhood of a single file, independent
@@ -317,23 +350,36 @@ func scanCorpus(g *graph.Graph, corpusDir string) error {
 
 // attachReport resolves each finding's target to a SWHID and records the
 // vulnerability, adding the targeted unit if it is not already in the corpus.
+// Findings that cannot be resolved move to report.Skipped; it is an error only
+// if none are left.
 func attachReport(g *graph.Graph, report *graph.MythosReport, corpusDir string) error {
+	var attached []graph.MythosFinding
 	for _, f := range report.Findings {
-		swhid, err := resolveTarget(g, f.Target, corpusDir)
-		if err != nil {
-			return fmt.Errorf("finding %s: %w", f.ID, err)
+		if err := attachFinding(g, f, report.Source, corpusDir); err != nil {
+			report.Skip(f.ID, err.Error())
+			continue
 		}
-		if err := g.AddVulnerability(graph.Vulnerability{
-			ID:           f.ID,
-			Source:       report.Source,
-			Severity:     f.Severity,
-			Summary:      f.Summary,
-			AffectsSWHID: swhid,
-		}); err != nil {
-			return err
-		}
+		attached = append(attached, f)
+	}
+	report.Findings = attached
+	if len(attached) == 0 {
+		return report.NoneUsable()
 	}
 	return nil
+}
+
+func attachFinding(g *graph.Graph, f graph.MythosFinding, source, corpusDir string) error {
+	swhid, err := resolveTarget(g, f.Target, corpusDir)
+	if err != nil {
+		return err
+	}
+	return g.AddVulnerability(graph.Vulnerability{
+		ID:           f.ID,
+		Source:       source,
+		Severity:     f.Severity,
+		Summary:      f.Summary,
+		AffectsSWHID: swhid,
+	})
 }
 
 // resolveTarget returns the SWHID object id a finding refers to. A pre-computed
@@ -341,14 +387,18 @@ func attachReport(g *graph.Graph, report *graph.MythosReport, corpusDir string) 
 // corpus) is hashed and ensured present in the graph.
 func resolveTarget(g *graph.Graph, t graph.MythosTarget, corpusDir string) (string, error) {
 	if t.SWHID != "" {
-		if strings.HasPrefix(t.SWHID, "swh:") {
-			parsed, err := identity.ParseSWHID(t.SWHID)
-			if err != nil {
-				return "", err
-			}
-			return parsed.ObjectID, nil
+		raw := t.SWHID
+		if !strings.HasPrefix(raw, "swh:") {
+			raw = "swh:1:cnt:" + raw
 		}
-		return t.SWHID, nil
+		parsed, err := identity.ParseSWHID(raw)
+		if err != nil {
+			return "", err
+		}
+		if parsed.ObjectType != identity.SWHIDContent {
+			return "", fmt.Errorf("SWHID %s does not identify a file (type cnt)", t.SWHID)
+		}
+		return parsed.ObjectID, nil
 	}
 
 	full := t.Path
@@ -468,6 +518,11 @@ Inheritance graph (Mythos findings + a corpus):
 Other:
   version                  Print the CLI version
   help                     Show this help
+
+Exit status:
+  0  success; every finding in the report was used
+  1  failure; no result
+  2  results printed, but some findings were skipped (listed on stderr)
 
 A Mythos report is JSON (see examples/mythos/findings.json). The corpus is a
 directory of source files VIM scans for forks, vendored copies, and variants.

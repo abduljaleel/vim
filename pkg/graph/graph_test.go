@@ -190,14 +190,36 @@ func TestParseMythosReport(t *testing.T) {
 
 	bad := []string{
 		`{"findings": []}`, // no findings
-		`{"findings": [{"severity": "high", "target": {"path": "x"}}]}`,    // missing id
-		`{"findings": [{"id": "X", "target": {}}]}`,                        // target has neither path nor swhid
-		`{"findings": [{"id": "X", "target": {"path": "x"}}], "bogus": 1}`, // unknown field
+		`{"findings": [{"severity": "high", "target": {"path": "x"}}]}`, // missing id
+		`{"findings": [{"id": "X", "target": {}}]}`,                     // target has neither path nor swhid
 	}
 	for _, b := range bad {
 		if _, err := ParseMythosReport(strings.NewReader(b)); err == nil {
 			t.Errorf("expected error for %q", b)
 		}
+	}
+}
+
+func TestParseMythosReport_KeepsUsableFindings(t *testing.T) {
+	r, err := ParseMythosReport(strings.NewReader(`{
+	  "bogus": 1,
+	  "findings": [
+	    {"severity": "high", "target": {"path": "x"}},
+	    {"id": "A", "cwe": "CWE-787", "target": {"path": "x", "line": 3}},
+	    {"id": "B", "target": {}}
+	  ]
+	}`))
+	if err != nil {
+		t.Fatalf("ParseMythosReport: %v", err)
+	}
+	if len(r.Findings) != 1 || r.Findings[0].ID != "A" {
+		t.Errorf("want only finding A, got %+v", r.Findings)
+	}
+	if len(r.Skipped) != 2 || r.Skipped[0].ID != "finding 1" || r.Skipped[1].ID != "B" {
+		t.Errorf("unexpected skipped findings: %+v", r.Skipped)
+	}
+	if len(r.Warnings) != 3 {
+		t.Errorf("want a warning for each of bogus, cwe and target.line, got %q", r.Warnings)
 	}
 }
 
