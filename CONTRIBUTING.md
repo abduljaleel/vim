@@ -59,10 +59,9 @@ This adds a `Signed-off-by` line to your commit message. All commits in a PR mus
 ### Prerequisites
 
 - Go 1.22+
-- Rust 1.77+ (for webgraph-analytics)
-- Python 3.12+ (for analysis tools)
-- Docker and Docker Compose (for local infrastructure)
 - Make
+- golangci-lint (for `make lint`)
+- Docker and Docker Compose (optional; only for the planned storage backend)
 
 ### Quick Start
 
@@ -73,9 +72,6 @@ cd vim
 
 # Install Go dependencies
 go mod download
-
-# Start local infrastructure (JanusGraph, Cassandra, PostgreSQL)
-make dev-up
 
 # Run tests
 make test
@@ -88,15 +84,15 @@ make lint
 
 ### Go
 - Follow [Effective Go](https://golang.org/doc/effective_go)
-- Use `golangci-lint` (config in `.golangci.yml`)
+- Use `golangci-lint` (default configuration)
 - All exported types and functions must have doc comments
 
-### Rust
+### Rust (planned; no Rust code yet)
 - Follow [Rust API Guidelines](https://rust-lang.github.io/api-guidelines)
 - Use `clippy` with pedantic lints
 - Use `rustfmt` for formatting
 
-### Python
+### Python (planned; no Python code yet)
 - PEP 8 + Black formatter
 - Type hints are mandatory
 - Use mypy in strict mode
@@ -113,7 +109,7 @@ make lint
 
 ## Architecture Decision Records
 
-Significant technical decisions are documented as ADRs in `docs/architecture/`. If your change involves a significant design choice, please include an ADR with your PR. Use the template at `docs/architecture/adr-template.md`.
+Significant technical decisions are documented as Architecture Decision Records (ADRs) in `docs/architecture/`, which the first ADR will create. If your change involves a significant design choice, please include one with your PR.
 
 ## Community
 

@@ -3,10 +3,9 @@
 **Mapping vulnerability lineage across the software supply chain**
 
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
-[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/XXXX/badge)](https://www.bestpractices.dev/projects/XXXX)
 [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/abduljaleel/vim/badge)](https://securityscorecards.dev/viewer/?uri=github.com/abduljaleel/vim)
 
-VIM is an open-source graph database that maps how vulnerabilities propagate across forks, vendored dependencies, and compiled binaries. When a vulnerability is discovered in one codebase, VIM identifies every downstream system carrying the same code.
+VIM is an open-source project to map how vulnerabilities propagate across forks, vendored dependencies, and compiled binaries. Today it is a pre-alpha command-line prototype: given a vulnerability and a directory of source code, it finds identical and similar copies of the vulnerable file.
 
 ## The Problem
 
@@ -30,12 +29,28 @@ GUAC + OSV + deps.dev
     | maps affected artifacts and versions
 ```
 
-VIM is the **lineage layer** between discovery and remediation:
+VIM aims to be the **lineage layer** between discovery and remediation.
 
-- **Fork genealogy** — tracks how code propagates across repository boundaries
-- **Vendored code tracking** — identifies manually copied files invisible to package managers
-- **Binary provenance** — connects compiled artifacts back to source origins
-- **Patch propagation monitoring** — tracks which downstream forks have/haven't applied fixes
+**Works today** (`vim-cli`, on local files):
+
+- **File identity**: computes a SWHID, a TLSH fingerprint and an optional pURL for any file
+- **Exact copies**: finds every byte-identical copy of a vulnerable file in a directory tree
+- **Similar copies**: finds modified copies by TLSH distance, for a person to review
+- **Report ingestion**: reads a JSON report of findings and shows each one's blast radius
+
+**Limits to know about:**
+
+- Whole files are compared, so a vulnerable function pasted into a larger file is not found
+- A similar copy may or may not contain the fix; VIM does not tell you which
+- Very small or repetitive files can only be matched exactly; the output says when this happens
+- The graph lives in memory and is rebuilt on every run
+
+**Planned, not built yet:**
+
+- **Fork genealogy**: tracking how code propagates across repository boundaries
+- **Binary provenance**: connecting compiled artifacts back to source origins
+- **Patch propagation monitoring**: tracking which downstream forks have applied fixes
+- **Integrations**: GUAC, OSV.dev, deps.dev, Software Heritage, World of Code and CISA KEV
 
 ## Architecture
 
@@ -47,26 +62,31 @@ VIM uses a **trilateral identity resolution** system:
 | Intrinsic identity | SWHID | Content-addressable file identity |
 | Fuzzy identity | TLSH | Similarity matching for modified code |
 
-Built on:
-- **JanusGraph + Cassandra** — mutable transactional graph (100B+ vertices)
-- **WebGraph (Rust)** — compressed immutable bulk analytics (SWH-scale)
-- **PostgreSQL + Ent ORM** — GUAC-compatible metadata layer
-
-Data sources include Software Heritage (50B nodes), World of Code (173M repos), OSV.dev, deps.dev, GUAC, and CISA KEV.
+All three layers work today, in memory. The planned storage backend is:
+- **JanusGraph + Cassandra**: mutable transactional graph (target: 100B+ vertices)
+- **WebGraph (Rust)**: compressed immutable bulk analytics (SWH-scale)
+- **PostgreSQL + Ent ORM**: GUAC-compatible metadata layer
 
 ## Quick Start
 
+Requires Go 1.22+ and Make.
+
 ```bash
-# Clone the repository
+# Clone and build
 git clone https://github.com/abduljaleel/vim.git
 cd vim
+make build
 
-# Start local development environment
-docker compose -f deploy/docker/docker-compose.yml up -d
+# Trace the demo finding across a corpus of forks and copies
+./bin/vim-cli query examples/mythos/findings.json examples/mythos/corpus
 
-# Run the CLI
-go run ./cmd/vim-cli --help
+# See every command
+./bin/vim-cli help
 ```
+
+`ingest` and `query` exit with 0 when every finding was used, 2 when results were printed but some findings had to be skipped (they are listed on stderr), and 1 when there is no result.
+
+`make dev-up` starts the databases for the planned backend. Nothing uses them yet, so you don't need it to run VIM.
 
 ## Project Status
 
@@ -77,19 +97,19 @@ VIM is in **pre-launch / RFC stage** (April 2026). We are:
 - [ ] Building core graph infrastructure
 - [ ] Shipping Phase 1 GUAC integration
 
-See the [Roadmap](docs/guides/ROADMAP.md) for details.
+See the [roadmap](https://abduljaleel.github.io/vim/#roadmap) for details.
 
 ## Ecosystem Position
 
-VIM **complements** existing tools — it does not replace them:
+VIM is meant to **complement** existing tools, not replace them. None of these integrations exists yet:
 
-| Tool | What it does | How VIM extends it |
+| Tool | What it does | How VIM will extend it |
 |------|-------------|-------------------|
-| **GUAC** | Artifact composition | VIM adds fork lineage and code-level provenance |
-| **OSV** | Vuln-to-version mapping | VIM traces vulns across forks and copies |
-| **deps.dev** | Dependency resolution | VIM tracks vendored code outside dep trees |
-| **Scorecard** | Security posture | VIM monitors patch propagation across forks |
-| **SLSA/Sigstore** | Build integrity | VIM connects binary provenance to source lineage |
+| **GUAC** | Artifact composition | Add fork lineage and code-level provenance |
+| **OSV** | Vuln-to-version mapping | Trace vulns across forks and copies |
+| **deps.dev** | Dependency resolution | Track vendored code outside dep trees |
+| **Scorecard** | Security posture | Monitor patch propagation across forks |
+| **SLSA/Sigstore** | Build integrity | Connect binary provenance to source lineage |
 
 ## Contributing
 
@@ -111,7 +131,5 @@ VIM targets [OpenSSF](https://openssf.org/) as its governance home (Sandbox -> I
 
 ## Links
 
-- [Architecture Documentation](docs/architecture/)
-- [API Reference](docs/api/)
-- [RFCs](docs/rfcs/)
+- [Website](https://abduljaleel.github.io/vim/)
 - [OpenSSF Slack](https://slack.openssf.org) — `#vim` channel (coming soon)

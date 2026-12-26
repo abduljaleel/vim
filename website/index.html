@@ -324,15 +324,15 @@ cd vim
 go build -o bin/vim-cli ./cmd/vim-cli
 
 <span class="text-slate-500"># Compute a LineageID for any file</span>
-./bin/vim-cli identity README.md 'pkg:github/abduljaleel/vim@pre-alpha'
-<span class="text-emerald-400">SWHID: swh:1:cnt:5049b7304c2b1037...
-pURL:  pkg:github/abduljaleel/vim@pre-alpha
-TLSH:  5ca1d8a25f2136724b37cecb...</span>
+./bin/vim-cli identity examples/mythos/corpus/upstream/parse.go 'pkg:github/upstream/libparse@v1.2.0'
+<span class="text-emerald-400">SWHID: swh:1:cnt:77c681eaa2443a5c...
+pURL:  pkg:github/upstream/libparse@v1.2.0
+TLSH:  be51859067aae3562b502011...</span>
 
 <span class="text-slate-500"># Compare two files by similarity</span>
-./bin/vim-cli similarity a.c b.c
-<span class="text-emerald-400">TLSH distance: 48
-Result: MODERATE similarity (possibly related / patched variant)</span>
+./bin/vim-cli similarity examples/mythos/corpus/upstream/parse.go examples/mythos/corpus/patched-fork/parse.go
+<span class="text-emerald-400">TLSH distance: 25
+Result: HIGH similarity (likely same code, minor edits)</span>
 
 <span class="text-slate-500"># Trace a Mythos finding across a corpus of forks &amp; copies</span>
 ./bin/vim-cli query examples/mythos/findings.json examples/mythos/corpus
