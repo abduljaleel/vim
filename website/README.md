@@ -1,13 +1,21 @@
 # VIM Website
 
-A single-file static landing page for the Vulnerability Inheritance Map project.
+A static landing page for the Vulnerability Inheritance Map project.
 
 ## Stack
 
 - Plain HTML5
-- Tailwind CSS via CDN (`cdn.tailwindcss.com`)
+- Tailwind CSS 3, prebuilt to `tailwind.css` and committed
 - Google Fonts: Inter + JetBrains Mono
-- No build step, no Node.js dependencies
+- No build step at deploy time
+
+## Rebuilding the CSS
+
+Run this after adding or changing Tailwind classes in `index.html`, and commit the result:
+
+```bash
+npx tailwindcss@3.4.17 -c website/tailwind.config.js -i website/tailwind.input.css -o website/tailwind.css --minify
+```
 
 ## Local preview
 
@@ -31,9 +39,9 @@ Two deployment options — pick one:
 
 ```bash
 git worktree add /tmp/vim-ghpages gh-pages
-cp website/index.html /tmp/vim-ghpages/
+cp website/index.html website/tailwind.css /tmp/vim-ghpages/
 cd /tmp/vim-ghpages
-git add index.html && git commit -m "Publish landing page"
+git add index.html tailwind.css && git commit -m "Publish landing page"
 git push origin gh-pages
 ```
 
@@ -49,9 +57,8 @@ When `vim-project.org` is registered:
 
 ## Production hardening (after sandbox acceptance)
 
-The current page uses the Tailwind CDN for simplicity. Before claiming OpenSSF Sandbox status:
+Before claiming OpenSSF Sandbox status:
 
-- Replace the Tailwind CDN with a self-hosted build (`tailwindcss` CLI → `dist/tailwind.css`) to eliminate the external runtime dependency
 - Self-host the Google Fonts (woff2 files) to remove the `fonts.googleapis.com` connection
 - Add a Subresource Integrity (SRI) hash to any remaining external scripts
 - Add `Content-Security-Policy` header once served from a platform that supports it
