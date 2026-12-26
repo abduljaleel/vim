@@ -282,11 +282,21 @@ func buildGraph(reportPath, corpusDir string) (*graph.Graph, *graph.MythosReport
 	return g, report, nil
 }
 
-// scanCorpus walks corpusDir and adds every regular file as a CodeUnit.
+// vcsDirs are version-control internals. They hold history and metadata, not
+// code that ships, so scanning them only adds noise.
+var vcsDirs = map[string]bool{
+	".git": true, ".hg": true, ".svn": true, ".bzr": true, ".jj": true, "_darcs": true, "CVS": true,
+}
+
+// scanCorpus walks corpusDir and adds every regular file as a CodeUnit,
+// skipping dotfiles and version-control directories.
 func scanCorpus(g *graph.Graph, corpusDir string) error {
 	return filepath.WalkDir(corpusDir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
+		}
+		if d.IsDir() && path != corpusDir && vcsDirs[d.Name()] {
+			return filepath.SkipDir
 		}
 		if d.IsDir() || !d.Type().IsRegular() || strings.HasPrefix(d.Name(), ".") {
 			return nil
