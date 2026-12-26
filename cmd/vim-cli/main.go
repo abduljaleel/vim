@@ -12,6 +12,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -171,14 +172,25 @@ func runIngest(args []string) {
 	fmt.Println("Findings:")
 	for _, v := range g.Vulnerabilities() {
 		_, impacts, err := g.BlastRadius(v.ID)
+		if errors.Is(err, graph.ErrNotInGraph) {
+			fmt.Printf("  - %s [%s] -> no identical copy; modified copies NOT CHECKED (only a SWHID was given)\n",
+				v.ID, strings.ToUpper(v.Severity))
+			continue
+		}
 		if err != nil {
 			fmt.Printf("  - %s [%s] -> %v\n", v.ID, strings.ToUpper(v.Severity), err)
 			continue
 		}
 		confirmed, review := tally(impacts)
+		if !impacts[0].Unit.ID.HasFuzzy() {
+			fmt.Printf("  - %s [%s] -> %d identical copies; modified copies NOT CHECKED (file too small or repetitive)\n",
+				v.ID, strings.ToUpper(v.Severity), confirmed)
+			continue
+		}
 		fmt.Printf("  - %s [%s] -> %d identical copies, %d related units to review\n",
 			v.ID, strings.ToUpper(v.Severity), confirmed, review)
 	}
+	printUncomparable(g, "")
 	exitWithProblems(report)
 }
 
@@ -219,7 +231,7 @@ func runQuery(args []string) {
 	var targets []*graph.Vulnerability
 	if len(args) > 2 {
 		v, impacts, err := g.BlastRadius(args[2])
-		if err != nil {
+		if err != nil && !errors.Is(err, graph.ErrNotInGraph) {
 			for _, s := range report.Skipped {
 				if s.ID == args[2] {
 					err = fmt.Errorf("%s: %s", s.ID, s.Reason)
@@ -238,7 +250,7 @@ func runQuery(args []string) {
 			fmt.Println(strings.Repeat("─", 64))
 		}
 		_, impacts, err := g.BlastRadius(v.ID)
-		if err != nil {
+		if err != nil && !errors.Is(err, graph.ErrNotInGraph) {
 			fmt.Fprintf(os.Stderr, "query %s: %v\n", v.ID, err)
 			continue
 		}
@@ -280,6 +292,11 @@ func runLineage(args []string) {
 
 	fmt.Printf("Lineage of %s\n", file)
 	fmt.Printf("  SWHID: swh:1:cnt:%s\n\n", key)
+	if !impacts[0].Unit.ID.HasFuzzy() {
+		fmt.Println("Modified copies NOT CHECKED: " + tooSmallReason)
+		return
+	}
+	defer printUncomparable(g, "")
 	if len(impacts) == 1 {
 		fmt.Println("No related units found in the corpus (no shared lineage).")
 		return
@@ -429,22 +446,48 @@ func resolveTarget(g *graph.Graph, t graph.MythosTarget, corpusDir string) (stri
 	return key, nil
 }
 
-// printBlastRadius renders a finding and every code unit it reaches.
+const tooSmallReason = "this file is too small or too repetitive to fingerprint\n" +
+	"(TLSH), so only byte-identical copies can be found."
+
+// printUncomparable says how many corpus files the similarity search could not
+// cover, so that an empty or short result is not read as a clean one.
+func printUncomparable(g *graph.Graph, indent string) {
+	if n := g.NumUncomparable(); n > 0 {
+		fmt.Printf("\n%[1]sNote: %[2]d files in the corpus were not compared for similarity: they are too small or\n"+
+			"%[1]stoo repetitive to fingerprint (TLSH), so they were only checked for exact matches.\n", indent, n)
+	}
+}
+
+// printBlastRadius renders a finding and every code unit it reaches. impacts is
+// empty when the vulnerable file itself is not in the corpus.
 func printBlastRadius(g *graph.Graph, v *graph.Vulnerability, impacts []graph.Impact) {
 	fmt.Printf("Vulnerability %s  [%s]  (source: %s)\n", v.ID, strings.ToUpper(v.Severity), v.Source)
 	if v.Summary != "" {
 		fmt.Printf("  %s\n", v.Summary)
 	}
-	origin := impacts[0].Unit
-	fmt.Printf("  Origin SWHID: swh:1:cnt:%s\n", origin.Key())
+	fmt.Printf("  Origin SWHID: swh:1:cnt:%s\n", v.AffectsSWHID)
 	if v.PURL != nil {
 		fmt.Printf("  Origin pURL:  %s\n", v.PURL.String())
 	}
+	if len(impacts) == 0 {
+		fmt.Print("\n  The corpus has no identical copy of the vulnerable code.\n" +
+			"  Modified copies NOT CHECKED: the finding gives only a SWHID, and comparing needs the file\n" +
+			"  itself. Add the file to the corpus, or give its path in the report.\n")
+		return
+	}
+	origin := impacts[0].Unit
 	fmt.Printf("\nBlast radius — lineage threshold TLSH <= %d:\n\n", g.FuzzyThreshold())
 
 	fmt.Printf("  CONFIRMED · byte-identical copies of the vulnerable code (%d):\n", len(origin.Occurrences))
 	for _, o := range origin.Occurrences {
 		fmt.Printf("    - %s\n", o)
+	}
+
+	if !origin.ID.HasFuzzy() {
+		fmt.Printf("\n  REVIEW · modified copies NOT CHECKED: %s\n", strings.ReplaceAll(tooSmallReason, "\n", "\n  "))
+		fmt.Printf("\n  Summary: %d locations carry identical vulnerable code; modified copies were not checked.\n",
+			len(origin.Occurrences))
+		return
 	}
 
 	fuzzy := impacts[1:]
@@ -454,7 +497,7 @@ func printBlastRadius(g *graph.Graph, v *graph.Vulnerability, impacts []graph.Im
 	}
 	fmt.Printf("\n  REVIEW · shares lineage, fix may or may not be applied (%d):\n", reviewLocs)
 	if len(fuzzy) == 0 {
-		fmt.Println("    (none)")
+		fmt.Println("    (none found among the files that could be compared)")
 	}
 	for _, im := range fuzzy {
 		for _, o := range im.Unit.Occurrences {
@@ -465,6 +508,7 @@ func printBlastRadius(g *graph.Graph, v *graph.Vulnerability, impacts []graph.Im
 	confirmed, review := tally(impacts)
 	fmt.Printf("\n  Summary: %d locations carry identical vulnerable code; %d related units need review.\n",
 		confirmed, review)
+	printUncomparable(g, "  ")
 }
 
 // tally counts confirmed identical copies (origin occurrences) and the number

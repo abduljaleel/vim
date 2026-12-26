@@ -196,3 +196,69 @@ func TestFindingKeepsItsPURL(t *testing.T) {
 	wantContains(t, stdout, "verbatim-fork/parse.go")
 	wantContains(t, stderr, "C: ignored target.purl")
 }
+
+func TestSmallVulnerableFileSaysSimilarityWasNotChecked(t *testing.T) {
+	corpus := writeFiles(t, map[string]string{
+		"a/x.c": "int f(){return 1;}\n",
+		"b/x.c": "int f(){return 2;}\n",
+	})
+	report := writeReport(t, `{"findings": [{"id": "S", "target": {"path": "a/x.c"}}]}`)
+
+	for _, args := range [][]string{
+		{"query", report, corpus},
+		{"ingest", report, corpus},
+		{"lineage", corpus, filepath.Join(corpus, "a", "x.c")},
+	} {
+		stdout, _, code := runCLI(t, args...)
+		if code != 0 {
+			t.Errorf("%s: exit %d", args[0], code)
+		}
+		wantContains(t, stdout, "NOT CHECKED")
+		for _, misleading := range []string{"(none)", "0 related units", "No related units"} {
+			if strings.Contains(stdout, misleading) {
+				t.Errorf("%s: output still says %q:\n%s", args[0], misleading, stdout)
+			}
+		}
+	}
+}
+
+func TestFilesTooSmallToCompareAreCounted(t *testing.T) {
+	corpus := writeFiles(t, map[string]string{
+		"lib/parse.go": demoSource(t, "upstream/parse.go"),
+		"b/x.c":        "int f(){return 2;}\n",
+		"c/x.c":        "int f(){return 2;}\n",
+	})
+	report := writeReport(t, `{"findings": [{"id": "S", "target": {"path": "lib/parse.go"}}]}`)
+
+	const note = "2 files in the corpus were not compared"
+	for _, args := range [][]string{
+		{"query", report, corpus},
+		{"ingest", report, corpus},
+		{"lineage", corpus, filepath.Join(corpus, "lib", "parse.go")},
+	} {
+		stdout, _, _ := runCLI(t, args...)
+		wantContains(t, stdout, note)
+	}
+
+	stdout, _, _ := runCLI(t, "query", demoReport, demoCorpus)
+	if strings.Contains(stdout, "not compared") || strings.Contains(stdout, "NOT CHECKED") {
+		t.Errorf("every demo file can be compared, but the output has a caveat:\n%s", stdout)
+	}
+}
+
+func TestSWHIDAbsentFromCorpusSaysSimilarityWasNotChecked(t *testing.T) {
+	report := writeReport(t, `{"findings": [
+	  {"id": "S", "target": {"swhid": "swh:1:cnt:0000000000000000000000000000000000000000"}}]}`)
+
+	for _, args := range [][]string{
+		{"query", report, demoCorpus},
+		{"query", report, demoCorpus, "S"},
+		{"ingest", report, demoCorpus},
+	} {
+		stdout, _, code := runCLI(t, args...)
+		if code != 0 {
+			t.Errorf("%v: exit %d", args, code)
+		}
+		wantContains(t, stdout, "no identical copy", "NOT CHECKED")
+	}
+}

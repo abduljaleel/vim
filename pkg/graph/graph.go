@@ -21,6 +21,7 @@
 package graph
 
 import (
+	"errors"
 	"fmt"
 	"sort"
 
@@ -39,6 +40,10 @@ const (
 	// to keep the graph sparse; queries re-threshold within this horizon.
 	lineageHorizon = 200
 )
+
+// ErrNotInGraph is returned by BlastRadius when no CodeUnit has the SWHID a
+// vulnerability targets.
+var ErrNotInGraph = errors.New("not in the graph")
 
 // Occurrence records a place a specific CodeUnit's exact bytes were observed.
 type Occurrence struct {
@@ -240,6 +245,18 @@ func (g *Graph) NumOccurrences() int {
 	return n
 }
 
+// NumUncomparable returns how many observed files have no TLSH hash (too small
+// or too repetitive) and so can only be matched byte for byte.
+func (g *Graph) NumUncomparable() int {
+	n := 0
+	for _, u := range g.units {
+		if !u.ID.HasFuzzy() {
+			n += len(u.Occurrences)
+		}
+	}
+	return n
+}
+
 // NumSimilarityEdges returns the number of undirected lineage edges.
 func (g *Graph) NumSimilarityEdges() int {
 	n := 0
@@ -259,7 +276,7 @@ func (g *Graph) BlastRadius(vulnID string) (*Vulnerability, []Impact, error) {
 	}
 	origin, ok := g.units[v.AffectsSWHID]
 	if !ok {
-		return v, nil, fmt.Errorf("vulnerability %s targets SWHID swh:1:cnt:%s, which is not in the graph", vulnID, v.AffectsSWHID)
+		return v, nil, fmt.Errorf("vulnerability %s targets SWHID swh:1:cnt:%s: %w", vulnID, v.AffectsSWHID, ErrNotInGraph)
 	}
 	impacts := append([]Impact{{Unit: origin, Relation: RelationOrigin}}, g.neighbors(origin.Key())...)
 	return v, impacts, nil
