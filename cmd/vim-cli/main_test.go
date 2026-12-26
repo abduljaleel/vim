@@ -172,3 +172,27 @@ func TestQueryForASkippedFindingSaysWhy(t *testing.T) {
 		t.Errorf("want exit %d, got %d", exitPartial, code)
 	}
 }
+
+func TestFindingKeepsItsPURL(t *testing.T) {
+	// The demo target is already in the corpus when the report is attached.
+	stdout, _, _ := runCLI(t, "query", demoReport, demoCorpus)
+	wantContains(t, stdout, "Origin pURL:  pkg:github/upstream/libparse@v1.2.0")
+
+	// Two packages can ship the same bytes; each finding keeps its own.
+	report := writeReport(t, `{"findings": [
+	  {"id": "A", "target": {"purl": "pkg:npm/one@1", "path": "upstream/parse.go"}},
+	  {"id": "B", "target": {"purl": "pkg:npm/two@2", "swhid": "77c681eaa2443a5cfb5592173c2d01dda9c8c420"}},
+	  {"id": "C", "target": {"purl": "not a purl", "path": "upstream/parse.go"}}]}`)
+	for id, want := range map[string]string{"A": "pkg:npm/one@1", "B": "pkg:npm/two@2"} {
+		stdout, _, _ := runCLI(t, "query", report, demoCorpus, id)
+		wantContains(t, stdout, "Origin pURL:  "+want)
+	}
+
+	// A bad pURL costs the label, not the finding.
+	stdout, stderr, code := runCLI(t, "query", report, demoCorpus, "C")
+	if code != 0 {
+		t.Errorf("want exit 0, got %d", code)
+	}
+	wantContains(t, stdout, "verbatim-fork/parse.go")
+	wantContains(t, stderr, "C: ignored target.purl")
+}

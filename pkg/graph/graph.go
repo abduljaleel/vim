@@ -91,6 +91,11 @@ type Vulnerability struct {
 	Severity     string // free-form, e.g. "critical", "high"
 	Summary      string
 	AffectsSWHID string // SWHID object id of the originally-affected CodeUnit
+
+	// PURL is the package the finding was reported against, if known. It
+	// belongs to the finding, not the CodeUnit, because several packages can
+	// ship byte-identical files.
+	PURL *identity.PURL
 }
 
 // Relation describes how an impacted CodeUnit relates to the vulnerable origin.

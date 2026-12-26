@@ -355,7 +355,7 @@ func scanCorpus(g *graph.Graph, corpusDir string) error {
 func attachReport(g *graph.Graph, report *graph.MythosReport, corpusDir string) error {
 	var attached []graph.MythosFinding
 	for _, f := range report.Findings {
-		if err := attachFinding(g, f, report.Source, corpusDir); err != nil {
+		if err := attachFinding(g, f, report, corpusDir); err != nil {
 			report.Skip(f.ID, err.Error())
 			continue
 		}
@@ -368,14 +368,25 @@ func attachReport(g *graph.Graph, report *graph.MythosReport, corpusDir string) 
 	return nil
 }
 
-func attachFinding(g *graph.Graph, f graph.MythosFinding, source, corpusDir string) error {
+func attachFinding(g *graph.Graph, f graph.MythosFinding, report *graph.MythosReport, corpusDir string) error {
 	swhid, err := resolveTarget(g, f.Target, corpusDir)
 	if err != nil {
 		return err
 	}
+
+	var pkg *identity.PURL
+	if f.Target.PURL != "" {
+		p, err := identity.ParsePURL(f.Target.PURL)
+		if err != nil {
+			report.Warnings = append(report.Warnings, fmt.Sprintf("%s: ignored target.purl: %v", f.ID, err))
+		} else {
+			pkg = &p
+		}
+	}
 	return g.AddVulnerability(graph.Vulnerability{
 		ID:           f.ID,
-		Source:       source,
+		Source:       report.Source,
+		PURL:         pkg,
 		Severity:     f.Severity,
 		Summary:      f.Summary,
 		AffectsSWHID: swhid,
@@ -410,19 +421,10 @@ func resolveTarget(g *graph.Graph, t graph.MythosTarget, corpusDir string) (stri
 		return "", fmt.Errorf("reading target %s: %w", t.Path, err)
 	}
 
-	var pkg *identity.PURL
-	if t.PURL != "" {
-		p, err := identity.ParsePURL(t.PURL)
-		if err != nil {
-			return "", err
-		}
-		pkg = &p
-	}
-
 	key := identity.ComputeContentSWHID(content).ObjectID
 	if _, ok := g.UnitByKey(key); !ok {
 		repo, p := splitRepoPath(t.Path)
-		g.AddCodeUnit(content, pkg, graph.Occurrence{Repo: repo, Path: p})
+		g.AddCodeUnit(content, nil, graph.Occurrence{Repo: repo, Path: p})
 	}
 	return key, nil
 }
@@ -435,8 +437,8 @@ func printBlastRadius(g *graph.Graph, v *graph.Vulnerability, impacts []graph.Im
 	}
 	origin := impacts[0].Unit
 	fmt.Printf("  Origin SWHID: swh:1:cnt:%s\n", origin.Key())
-	if origin.ID.PURL != nil {
-		fmt.Printf("  Origin pURL:  %s\n", origin.ID.PURL.String())
+	if v.PURL != nil {
+		fmt.Printf("  Origin pURL:  %s\n", v.PURL.String())
 	}
 	fmt.Printf("\nBlast radius — lineage threshold TLSH <= %d:\n\n", g.FuzzyThreshold())
 
