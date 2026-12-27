@@ -3,11 +3,11 @@
 const $ = (id) => document.getElementById(id);
 const vuln = "\tcopy(scratch[:], input[2:2+n])";
 const files = [
-  { id: "upstream", d: 0, src: 1, where: "upstream/parse.go", text: "This is the file in the report. It trusts a length sent by an attacker, then copies that much data into a 16-byte space.", cap: "The flaw, on one line", code: [["", "n := int(input[1])"], ["m", "copy(scratch[:], input[2:2+n])"], ["", ""], ["", "return &Header{"], ["", "    Length:  n,"], ["", "    Payload: scratch[:n],"], ["", "}, nil"]] },
-  { id: "verbatim-fork", d: 0, where: "verbatim-fork/parse.go", text: "Same bytes, different project. The fingerprints match exactly, so there’s nothing to argue about: this copy is vulnerable too.", cap: "No difference from the original", code: [["", "n := int(input[1])"], ["m", "copy(scratch[:], input[2:2+n])"], ["", ""], ["", "return &Header{"], ["", "    Length:  n,"], ["", "    Payload: scratch[:n],"], ["", "}, nil"]] },
-  { id: "patched-fork", d: 25, where: "patched-fork/parse.go", text: "A close relative. Read the change and you’ll see somebody limited the length before copying. This one is safe, but only a reader can tell.", cap: "What changed: white lines were added", code: [["", "n := int(input[1])"], ["p", "if n > scratchSz {"], ["p", "    n = scratchSz"], ["p", "}"], ["", "copy(scratch[:], input[2:2+n])"], ["", ""], ["", "return &Header{"]] },
-  { id: "cosmetic-fork", d: 26, where: "cosmetic-fork/parse.go", text: "A close relative with a new variable name. The dangerous copy is untouched, so this one is still vulnerable. A search for the old name would miss it.", cap: "What changed: scratch became stash", code: [["", "n := int(input[1])"], ["m", "copy(stash[:], input[2:2+n])"], ["", ""], ["", "return &Header{"], ["", "    Length:  n,"], ["", "    Payload: stash[:n],"], ["", "}, nil"]] },
-  { id: "unrelated-app", d: 188, where: "unrelated-app/util.go", text: "Different code with a different job. It falls outside the default distance, so VIM leaves it out.", cap: "Nothing in common to compare", code: [["", "// no shared lineage with upstream/parse.go"]] },
+  { id: "upstream", d: 0, src: 1, where: "upstream/parse.go", text: "The reported file. It trusts a length supplied by an attacker, then copies that much data into a 16-byte buffer.", cap: "The vulnerable line", code: [["", "n := int(input[1])"], ["m", "copy(scratch[:], input[2:2+n])"], ["", ""], ["", "return &Header{"], ["", "    Length:  n,"], ["", "    Payload: scratch[:n],"], ["", "}, nil"]] },
+  { id: "verbatim-fork", d: 0, where: "verbatim-fork/parse.go", text: "Same bytes, different project. The content identities match exactly, so this copy is confirmed as vulnerable.", cap: "Identical to the original", code: [["", "n := int(input[1])"], ["m", "copy(scratch[:], input[2:2+n])"], ["", ""], ["", "return &Header{"], ["", "    Length:  n,"], ["", "    Payload: scratch[:n],"], ["", "}, nil"]] },
+  { id: "patched-fork", d: 25, where: "patched-fork/parse.go", text: "A close relative. The change limits the length before copying, so this copy is safe. VIM lists it for review because the distance alone can’t show that.", cap: "What changed: white lines were added", code: [["", "n := int(input[1])"], ["p", "if n > scratchSz {"], ["p", "    n = scratchSz"], ["p", "}"], ["", "copy(scratch[:], input[2:2+n])"], ["", ""], ["", "return &Header{"]] },
+  { id: "cosmetic-fork", d: 26, where: "cosmetic-fork/parse.go", text: "A close relative with a renamed variable. The unsafe copy is unchanged, so this file is still vulnerable, and a text search for the old line would miss it.", cap: "What changed: scratch became stash", code: [["", "n := int(input[1])"], ["m", "copy(stash[:], input[2:2+n])"], ["", ""], ["", "return &Header{"], ["", "    Length:  n,"], ["", "    Payload: stash[:n],"], ["", "}, nil"]] },
+  { id: "unrelated-app", d: 188, where: "unrelated-app/util.go", text: "Unrelated code. It falls outside the default distance, so VIM leaves it out of the results.", cap: "No shared code", code: [["", "// no shared lineage with upstream/parse.go"]] },
 ];
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let sel = "upstream", shown = still ? 100 : 0, raf = 0;
@@ -17,8 +17,8 @@ const layout = () => {
   const z = $("zone"), W = z.clientWidth, H = z.clientHeight, m = W < 860;
   const g = Math.max(20, (W - 1240) / 2);
   const ox = m ? g + 34 : g + 150, oy = m ? 150 : 225;
-  const R0 = m ? 84 : 120, k = m ? (H - oy - R0 - 46) / 188 : (Math.min(W, 1240) - 150 - R0 - 240) / 188;
-  const ang = m ? { "verbatim-fork": 90, "patched-fork": -38, "cosmetic-fork": 27, "unrelated-app": 80 } : { "verbatim-fork": 98, "patched-fork": -34, "cosmetic-fork": 21, "unrelated-app": 2 };
+  const R0 = m ? 84 : 120, k = m ? (H - oy - R0 - 46) / 188 : (Math.min(W, 1240) - 150 - R0 - 275) / 188;
+  const ang = m ? { "verbatim-fork": 90, "patched-fork": -38, "cosmetic-fork": W < 360 ? 36 : 27, "unrelated-app": 80 } : { "verbatim-fork": 98, "patched-fork": -34, "cosmetic-fork": 21, "unrelated-app": 2 };
   const pos = {};
   for (const f of files) {
     if (f.src) { pos[f.id] = [ox, oy]; continue; }
@@ -39,7 +39,7 @@ const draw = () => {
   $("svg").innerHTML = `<circle class="blast" id="blast" cx="${ox}" cy="${oy}" r="${R0 + shown * k}"/>
     ${[50, 100, 150].map((d) => `<circle class="ring" cx="${ox}" cy="${oy}" r="${R0 + d * k}"/>`).join("")}
     ${files.filter((f) => !f.src && f.d < 100).map((f) => { const [x, y] = pos[f.id]; return `<path class="kin" d="M${ox} ${oy}L${x} ${y}"/>`; }).join("")}
-    ${files.map((f) => { const [x, y] = pos[f.id], q = f.src ? s * 1.35 : s; const label = { same: f.src ? "The vulnerable file" : "Identical", near: `Distance ${f.d}`, off: `Distance ${f.d}, out of range` }[state(f, t)];
+    ${files.map((f) => { const [x, y] = pos[f.id], q = f.src ? s * 1.35 : s; const label = { same: f.src ? "The vulnerable file" : "Identical", near: `Distance ${f.d}`, off: W < 360 ? `Out of range, ${f.d}` : `Distance ${f.d}, out of range` }[state(f, t)];
       const up = f.src && !m;
       return `<g class="u ${state(f, t)} ${f.id === sel ? "sel" : ""}" data-id="${f.id}" tabindex="0" role="button" aria-pressed="${f.id === sel}" aria-label="${f.id}. ${label}"><rect class="hit" x="${x - q - 8}" y="${y - q - 10}" width="${m ? 190 : 250}" height="${2 * q + 20}"/>${mark(f, x, y)}<text class="un" x="${x + q + 14}" y="${y - 3}">${f.id}</text><text class="ud" x="${x + q + 14}" y="${y + 19}">${label}</text></g>`; }).join("")}`;
 };
@@ -54,7 +54,7 @@ const grow = () => {
 const panel = () => {
   const f = files.find((x) => x.id === sel), st = state(f, +$("reach").value);
   $("v-name").textContent = f.where;
-  $("v-tag").textContent = { same: f.src ? "Reported: critical" : "Confirmed: an identical copy", near: "Review: shares its past", off: "Not in range" }[st];
+  $("v-tag").textContent = { same: f.src ? "Reported: critical" : "Confirmed: an identical copy", near: "Review: shared lineage", off: "Outside the search distance" }[st];
   $("v-tag").className = "tag " + { same: "hot", near: "mid", off: "" }[st];
   $("v-text").textContent = f.text; $("d-cap").textContent = f.cap;
   $("d-code").replaceChildren(...f.code.map(([c, line]) => { const i = document.createElement("i"); i.className = c; i.textContent = line || " "; return i; }));

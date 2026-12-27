@@ -3,40 +3,43 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>VIM: find every copy of a vulnerability</title>
-<meta name="description" content="VIM takes one vulnerable file and finds the forks, pasted copies and edited versions that share it. An open-source prototype, Apache 2.0.">
+<title>VIM: map the blast radius of a vulnerability</title>
+<meta name="description" content="VIM takes one vulnerable file and finds the forks, vendored copies and edited versions that share its code. Open source, Apache 2.0.">
 <meta name="theme-color" content="#ffffff">
 <meta name="color-scheme" content="light">
 <link rel="canonical" href="https://abduljaleel.xyz/vim/">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="preload" href="fonts/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="styles.css">
-<meta property="og:title" content="VIM: one bug, every copy of it">
-<meta property="og:description" content="Point VIM at one vulnerable file. It finds the forks, pasted copies and edited versions that share it.">
+<meta property="og:title" content="AI finds the zero-day. VIM maps its blast radius.">
+<meta property="og:description" content="Turn one vulnerable file into a map of the forks, vendored copies and edited versions that share its code.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://abduljaleel.xyz/vim/">
 <meta property="og:image" content="https://abduljaleel.xyz/vim/og-image.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="AI finds the zero-day. VIM maps its blast radius. A map of one vulnerable file and the copies found around it.">
 <meta name="twitter:card" content="summary_large_image">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header class="band top">
   <a class="logo" href="#main"><img src="favicon.svg" alt="" width="36" height="36">VIM <span>Vulnerability Inheritance Map</span></a>
-  <nav aria-label="Page"><a href="#names">How it works</a><a href="#why">Why it matters</a><a href="#run">Try it</a><a href="https://github.com/abduljaleel/vim">GitHub</a></nav>
+  <nav aria-label="Page"><a href="#names">How it works</a><a href="#why">Why now</a><a href="#run">Quick start</a><a href="https://github.com/abduljaleel/vim">GitHub</a></nav>
 </header>
 <main id="main">
 <section class="hero">
   <div class="band head">
-    <h1>One bug.<br>Every copy of it.</h1>
-    <p>Code gets forked, pasted and renamed, and its bugs go with it. Point VIM at one vulnerable file and it finds the others that share it. This is a real scan of its sample code: widen the blast and open a file.</p>
+    <h1>AI finds the zero-day. <span>VIM maps its blast radius.</span></h1>
+    <div class="pitch"><p>One upstream flaw can live on in forks, vendored copies and edited files that package scanners often miss. VIM turns a single finding into a map of the code that shares it.</p>
+    <p class="links"><a class="btn dark" href="#run">Run your first scan</a><a href="https://github.com/abduljaleel/vim">View on GitHub</a></p></div>
   </div>
   <div class="zone" id="zone"><svg id="svg" role="group" aria-label="Files placed by how different they are from the vulnerable file"></svg><noscript><p class="band">This picture needs JavaScript. The scan it shows: two files are identical to the vulnerable one, two more are close relatives at distances 25 and 26, and one is unrelated at 188.</p></noscript></div>
   <div class="band dial">
-    <label for="reach">How different can a copy be? <b id="reach-v">100</b></label>
+    <label for="reach">Search distance <b id="reach-v">100</b></label>
     <input type="range" id="reach" min="0" max="200" value="100">
-    <div class="ends"><span>0, identical</span><span>VIM’s default is 100</span><span>200, nothing alike</span></div>
+    <div class="ends"><span>0, identical</span><span>Default: 100</span><span>200, unrelated</span></div>
+    <p class="note">These are real results from VIM’s sample code. Change the distance to widen the search, and select a file to see the evidence.</p>
   </div>
 </section>
 
@@ -47,66 +50,86 @@
 
 <section class="twins">
   <div class="band">
-    <h2>Two files, nearly the same distance away. One is fixed. The other isn’t.</h2>
+    <h2>Evidence your team can act on</h2>
+    <p class="lead">Two forks can look almost the same when one is patched and the other is still exposed. VIM never presents a likely match as a confirmed one.</p>
     <div class="pair">
-      <article><b>25</b><h3>patched-fork</h3><p>Somebody added the missing length check. It’s safe.</p></article>
-      <article class="bad"><b>26</b><h3>cosmetic-fork</h3><p>Somebody renamed a variable. The hole is still there.</p></article>
+      <article><b>25</b><h3>patched-fork</h3><p>The missing length check has been added. This copy is safe.</p></article>
+      <article class="bad"><b>26</b><h3>cosmetic-fork</h3><p>Only a variable was renamed. This copy is still vulnerable.</p></article>
     </div>
-    <p class="lead">Looking alike proves a shared past, not a shared bug. So VIM only confirms files that match byte for byte. Everything else it finds goes on a review list, for a person to read.</p>
+    <p class="lead">VIM confirms a file only when it matches byte for byte. Close relatives go on a review list with their distance, so your engineers check the right files first. In this scan, unrelated code scored 188, seven times further away.</p>
   </div>
 </section>
 
 <section class="band names" id="names">
-  <h2>Three names for the same code</h2>
-  <p class="lead">Package scanners read the label on the box. Copied code has no box, so VIM identifies each file in three ways at once.</p>
+  <h2>Trilateral identity resolution</h2>
+  <p class="lead">Package scanners rely on names and versions, and copied code often has neither. VIM identifies every file three ways at once, so a match can survive renames, vendoring, forks and edits.</p>
   <div class="three">
-    <article><svg viewBox="0 0 120 90" aria-hidden="true"><path d="M8 45 40 10h72v70H40z" fill="#fff" stroke="#2a0610" stroke-width="6"/><circle cx="42" cy="45" r="8" fill="#ff3355"/><path d="M62 34h36M62 54h24" stroke="#2a0610" stroke-width="6"/></svg><h3>Its label</h3><p>The package name and version it was published under. Easy to read, and lost the moment someone copies the file.</p><code>pkg:github/upstream/libparse@v1.2.0</code><small>pURL</small></article>
-    <article><svg viewBox="0 0 120 90" aria-hidden="true"><g fill="none" stroke="#2a0610" stroke-width="6" stroke-linecap="round"><path d="M28 82c-6-22-4-68 32-68s38 40 30 68"/><path d="M42 84c-6-22-4-54 18-54s22 32 16 56"/><path d="M58 86c-4-16-4-38 2-38s6 22 2 38" stroke="#ff3355"/></g></svg><h3>Its fingerprint</h3><p>Worked out from the exact contents. The same bytes give the same print, whatever the file is called or wherever it sits.</p><code>swh:1:cnt:77c681eaa2443a5c…</code><small>SWHID</small></article>
-    <article><svg viewBox="0 0 120 90" aria-hidden="true"><g stroke="#2a0610" stroke-width="6"><circle cx="38" cy="34" r="20" fill="#ff3355"/><circle cx="84" cy="34" r="20" fill="#ff93a5"/><path d="M8 88c4-24 56-24 60 0M56 88c4-24 54-24 58 0" fill="none"/></g></svg><h3>Its family likeness</h3><p>A blurry hash that barely moves when the code is edited. The gap between two of them says how closely related they are.</p><code>be51859067aae3562b502011…</code><small>TLSH</small></article>
+    <article><svg viewBox="0 0 120 90" aria-hidden="true"><path d="M8 45 40 10h72v70H40z" fill="#fff" stroke="#2a0610" stroke-width="6"/><circle cx="42" cy="45" r="8" fill="#ff3355"/><path d="M62 34h36M62 54h24" stroke="#2a0610" stroke-width="6"/></svg><h3>Package identity</h3><p>The standard package URL. It uses the same naming that OSV, GUAC and deps.dev understand.</p><code>pkg:github/upstream/libparse@v1.2.0</code><small>pURL, ECMA-427</small></article>
+    <article><svg viewBox="0 0 120 90" aria-hidden="true"><g fill="none" stroke="#2a0610" stroke-width="6" stroke-linecap="round"><path d="M28 82c-6-22-4-68 32-68s38 40 30 68"/><path d="M42 84c-6-22-4-54 18-54s22 32 16 56"/><path d="M58 86c-4-16-4-38 2-38s6 22 2 38" stroke="#ff3355"/></g></svg><h3>Content identity</h3><p>A Software Heritage ID, worked out from the contents. It identifies code by what it is, whatever the file is called.</p><code>swh:1:cnt:77c681eaa2443a5c…</code><small>SWHID, Software Heritage</small></article>
+    <article><svg viewBox="0 0 120 90" aria-hidden="true"><g stroke="#2a0610" stroke-width="6"><path d="M12 10h52v52H12z" fill="#fff"/><path d="M36 28h52v52H36z" fill="#fff"/><path d="M36 28h28v34H36z" fill="#ff3355"/></g></svg><h3>Similarity</h3><p>A locality-sensitive hash that survives patches and refactors. The distance between two files shows how closely related they are.</p><code>be51859067aae3562b502011…</code><small>TLSH, fuzzy matching</small></article>
   </div>
 </section>
 
 <section class="why" id="why">
   <div class="band">
-    <h2>Finding bugs got cheap. Finding the copies didn’t.</h2>
-    <p class="lead">AI models such as Anthropic’s <a href="https://red.anthropic.com/2026/mythos-preview/">Claude Mythos Preview</a> now find serious flaws in old, widely used code. Each one raises the same question: <a href="https://blog.cloudflare.com/cyber-frontier-models/">where else does this live?</a></p>
+    <h2>Finding bugs is cheap. Tracking where they live is not.</h2>
+    <p class="lead">Frontier models such as Anthropic’s <a href="https://red.anthropic.com/2026/mythos-preview/">Claude Mythos Preview</a> now find serious flaws in old, widely used code. The moment one is reported, security teams face the next question: <a href="https://blog.cloudflare.com/cyber-frontier-models/">where else does this code live?</a></p>
     <dl>
       <div><dt>59.3%</dt><dd>of vulnerable copied files are written in C, which package scanners don’t see. <cite>World of Code research, Mockus et al.</cite></dd></div>
-      <div><dt>17%</dt><dd>of open-source components arrive outside any package manager. <cite>Black Duck OSSRA, 2026</cite></dd></div>
-      <div><dt>37 days</dt><dd>is the median wait for a patch to reach a hard fork. More than a quarter take over three months. <cite>Pan et al., ISSTA 2024</cite></dd></div>
+      <div><dt>17%</dt><dd>of open-source components enter codebases outside any package manager. <cite>Black Duck OSSRA, 2026</cite></dd></div>
+      <div><dt>37 days</dt><dd>is the median delay before a patch reaches a hard fork. More than a quarter take over three months. <cite>Pan et al., ISSTA 2024</cite></dd></div>
     </dl>
-    <p class="law"><b>In the EU this is becoming law.</b> Under the Cyber Resilience Act, manufacturers have had to report actively exploited vulnerabilities since 11 September 2026. Full compliance is due by 11 December 2027, with fines of up to €15 million or 2.5% of worldwide turnover.</p>
+    <p class="law"><b>The EU Cyber Resilience Act has raised the stakes.</b> Manufacturers have had to report actively exploited vulnerabilities since 11 September 2026. Full compliance is due by 11 December 2027, with fines of up to €15 million or 2.5% of worldwide turnover. Knowing which of your products carry the code is where that work starts.</p>
   </div>
 </section>
 
 <section class="band fits">
-  <h2>Between the finding and the fix</h2>
+  <h2>Designed to complement, not replace</h2>
+  <p class="lead">VIM is the lineage layer between upstream discovery and downstream remediation.</p>
   <ol>
-    <li><b>Someone finds a flaw</b><p>A researcher, a scanner or an AI model reports one vulnerable file.</p></li>
-    <li class="us"><b>VIM finds the family</b><p>Exact copies are confirmed. Close relatives are listed for review.</p></li>
-    <li><b>The fix goes out</b><p>Tools such as OSV, GUAC and deps.dev track who needs the update. Connecting VIM to GUAC is planned.</p></li>
+    <li><b>Discovery</b><p>A researcher, a scanner or an AI model reports a vulnerable file.</p></li>
+    <li class="us"><b>Lineage: VIM</b><p>Identical copies are confirmed, and close relatives are listed for review.</p></li>
+    <li><b>Remediation</b><p>Your existing tools track affected versions and drive the fix.</p></li>
   </ol>
+  <h3>Integrations on the roadmap</h3>
+  <table><thead><tr><th>Tool</th><th>What it does</th><th>What VIM will add</th></tr></thead><tbody>
+    <tr><td>GUAC</td><td>Maps what software is made of</td><td>Fork lineage and code-level provenance</td></tr>
+    <tr><td>OSV</td><td>Links vulnerabilities to versions</td><td>Tracing across forks and copies</td></tr>
+    <tr><td>deps.dev</td><td>Resolves dependencies</td><td>Vendored code outside the dependency tree</td></tr>
+    <tr><td>Scorecard</td><td>Rates a project’s security practices</td><td>Whether fixes are reaching its forks</td></tr>
+    <tr><td>SLSA and Sigstore</td><td>Prove how software was built</td><td>The link from a binary back to its source</td></tr>
+  </tbody></table>
 </section>
 
 <section class="run" id="run"><div class="band">
-  <div><h2>Run the same scan</h2>
-  <p>You need Go. The report and sample files are in the repository, so you’ll see the result on this page.</p>
-  <p><b>This is an early prototype.</b> It compares files in a folder and keeps results in memory. Scanning at the scale of public code, saving the map, and tracing compiled programs are still to be built.</p>
-  <p class="links"><a class="btn" href="https://github.com/abduljaleel/vim">View VIM on GitHub</a><a href="https://github.com/abduljaleel/vim/issues">Ask a question</a></p></div>
-  <div class="code"><button type="button" id="copy">Copy</button><pre id="cmd" tabindex="0">git clone https://github.com/abduljaleel/vim.git
+  <div><h2>From finding to blast radius in four commands</h2>
+  <p>All you need is Go. The sample report and code are in the repository, so you can reproduce the scan on this page, then point VIM at a folder of your own.</p>
+  <p>The same tool compares two files, gives any file its three identities, and shows a file’s lineage.</p>
+  <p><b>VIM is an early prototype.</b> It compares whole files in a folder and keeps results in memory. Scanning at public-code scale, a saved map and compiled binaries are on the roadmap.</p>
+  <p class="links"><a class="btn" href="https://github.com/abduljaleel/vim">View VIM on GitHub</a><a href="https://github.com/abduljaleel/vim/issues">Talk to us</a></p></div>
+  <div class="code"><button type="button" id="copy">Copy</button><pre tabindex="0"><code id="cmd">git clone https://github.com/abduljaleel/vim.git
 cd vim
 go build -o bin/vim-cli ./cmd/vim-cli
-./bin/vim-cli query examples/mythos/findings.json examples/mythos/corpus</pre></div>
+./bin/vim-cli query examples/mythos/findings.json examples/mythos/corpus</code>
+<span class="out">
+CONFIRMED · byte-identical copies of the vulnerable code (2):
+  - upstream/parse.go
+  - verbatim-fork/parse.go
+
+REVIEW · shares lineage, fix may or may not be applied (2):
+  - patched-fork/parse.go   TLSH distance 25
+  - cosmetic-fork/parse.go  TLSH distance 26</span></pre></div>
 </div></section>
 
-<section class="band next">
-  <h2>What comes next</h2>
+<section class="band next" id="roadmap">
+  <h2>Roadmap to production</h2>
   <ol>
-    <li><b>Foundation</b><p>Apply to the OpenSSF Sandbox and for grants, and bring in the open-source security community.</p></li>
-    <li><b>Scale</b><p>A lasting graph store, code from the Software Heritage archive, and a first connection to GUAC.</p></li>
-    <li><b>Release</b><p>An alpha, then a beta, with help for teams preparing for the Cyber Resilience Act.</p></li>
+    <li><b>Foundation</b><p>OpenSSF Sandbox submission, grant applications and the first outside maintainers.</p></li>
+    <li><b>Technical build</b><p>A persistent lineage graph, code from the Software Heritage archive and the first GUAC integration.</p></li>
+    <li><b>Release</b><p>Alpha, then beta, with support for teams preparing for the Cyber Resilience Act.</p></li>
   </ol>
-  <p class="lead">VIM is looking for maintainers, research partners, and organisations with a real supply-chain problem. Say hello in <a href="https://slack.openssf.org">#vim on the OpenSSF Slack</a> or on <a href="https://github.com/abduljaleel/vim/issues">GitHub</a>.</p>
+  <h2 class="join">Get involved</h2>
+  <p class="lead">We’re looking for maintainers, research partners and design partners with a real supply-chain compliance problem. <a href="https://github.com/abduljaleel/vim/issues">Start a conversation on GitHub</a>.</p>
 </section>
 </main>
 <footer class="band"><span>VIM, by <a href="https://abduljaleel.xyz/">Abdul Jaleel</a>. Apache 2.0.</span><a href="https://github.com/abduljaleel/vim/blob/main/SECURITY.md">Security</a><a href="https://github.com/abduljaleel/vim/blob/main/GOVERNANCE.md">Governance</a></footer>
