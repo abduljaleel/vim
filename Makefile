@@ -1,7 +1,9 @@
 # VIM — Vulnerability Inheritance Map
 # Developer makefile
 
-.PHONY: help build test lint fmt clean dev-up dev-down docker-build docs
+BIN ?= bin
+
+.PHONY: help build test fmt vet lint check security-scan clean dev-up dev-down dev-logs dev-reset
 
 # Default target
 help: ## Show this help
@@ -9,78 +11,47 @@ help: ## Show this help
 
 ## --- Go ---
 
-build: ## Build all Go binaries
-	go build -o bin/vim-server ./cmd/vim-server
-	go build -o bin/vim-cli ./cmd/vim-cli
-	go build -o bin/vim-ingestor ./cmd/vim-ingestor
-	go build -o bin/vim-certifier ./cmd/vim-certifier
+build: ## Build vim-cli into bin/
+	go build -o $(BIN)/vim-cli ./cmd/vim-cli
 
-test: ## Run Go tests with coverage
+test: ## Run Go tests with the race detector and coverage
 	go test -race -coverprofile=coverage.out -covermode=atomic ./...
 
-test-integration: ## Run integration tests (requires dev-up)
-	go test -tags=integration ./test/integration/...
-
+# The demo corpus is left out on purpose: reformatting it would change the
+# file hashes and distances the demo and docs rely on.
 fmt: ## Format Go code
-	gofmt -s -w .
-	goimports -w .
-
-lint: ## Run linters
-	golangci-lint run ./...
+	gofmt -s -w *.go cmd pkg
 
 vet: ## Run go vet
 	go vet ./...
 
-## --- Rust ---
-
-rust-build: ## Build Rust components
-	cd rust/webgraph-analytics && cargo build --release
-
-rust-test: ## Run Rust tests
-	cd rust/webgraph-analytics && cargo test
-
-rust-lint: ## Run Rust linters
-	cd rust/webgraph-analytics && cargo clippy --all-targets -- -D warnings
-
-## --- Python ---
-
-py-test: ## Run Python tests
-	cd python && python -m pytest
-
-py-lint: ## Run Python linters
-	cd python && ruff check . && mypy --strict .
-
-py-fmt: ## Format Python code
-	cd python && black . && ruff check --fix .
-
-## --- Infrastructure ---
-
-dev-up: ## Start local development infrastructure
-	docker compose -f deploy/docker/docker-compose.yml up -d
-
-dev-down: ## Stop local development infrastructure
-	docker compose -f deploy/docker/docker-compose.yml down
-
-dev-logs: ## Tail logs from dev infrastructure
-	docker compose -f deploy/docker/docker-compose.yml logs -f
-
-dev-reset: ## Reset dev infrastructure (destroys data)
-	docker compose -f deploy/docker/docker-compose.yml down -v
+lint: ## Run linters (needs golangci-lint)
+	golangci-lint run ./...
 
 ## --- Quality ---
 
-security-scan: ## Run security scans
-	osv-scanner --lockfile=go.sum
-	trivy fs --security-checks vuln,config,secret .
+check: fmt vet lint test ## Run all pre-commit checks
+
+security-scan: ## Run security scans (needs osv-scanner, trivy and gitleaks)
+	osv-scanner scan source --lockfile=go.mod
+	trivy fs --scanners vuln,misconfig,secret .
 	gitleaks detect --source . --verbose
 
-check: fmt vet lint test ## Run all pre-commit checks
+## --- Infrastructure for the planned storage backend (nothing uses it yet) ---
+
+dev-up: ## Start the planned backend's databases locally
+	docker compose -f deploy/docker/docker-compose.yml up -d
+
+dev-down: ## Stop the local databases
+	docker compose -f deploy/docker/docker-compose.yml down
+
+dev-logs: ## Tail logs from the local databases
+	docker compose -f deploy/docker/docker-compose.yml logs -f
+
+dev-reset: ## Stop the local databases and delete their data
+	docker compose -f deploy/docker/docker-compose.yml down -v
 
 ## --- Release ---
 
 clean: ## Clean build artifacts
-	rm -rf bin/ coverage.out
-	cd rust/webgraph-analytics && cargo clean
-
-docs: ## Serve docs locally
-	@echo "Docs site: TBD (Hugo or MkDocs setup planned)"
+	rm -rf bin/ coverage.out coverage.html

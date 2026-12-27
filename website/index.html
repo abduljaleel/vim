@@ -8,21 +8,10 @@
   <meta property="og:title" content="VIM — Vulnerability Inheritance Map" />
   <meta property="og:description" content="Mapping vulnerability lineage across the software supply chain." />
   <meta property="og:type" content="website" />
-  <meta property="og:url" content="https://vim-project.org" />
+  <meta property="og:url" content="https://abduljaleel.xyz/vim/" />
+  <link rel="canonical" href="https://abduljaleel.xyz/vim/" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230f172a'/%3E%3Ctext x='32' y='42' font-family='ui-monospace,monospace' font-size='28' font-weight='700' text-anchor='middle' fill='%2338bdf8'%3EV%3C/text%3E%3C/svg%3E" />
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['Inter','system-ui','sans-serif'],
-            mono: ['JetBrains Mono','ui-monospace','SFMono-Regular','monospace']
-          }
-        }
-      }
-    }
-  </script>
+  <link rel="stylesheet" href="tailwind.css" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -130,7 +119,7 @@
     </div>
 
     <div class="mt-10 p-6 rounded-xl border border-amber-900/40 bg-amber-950/20 text-amber-100/90">
-      <p class="text-sm"><span class="font-semibold">Regulatory deadline.</span> EU Cyber Resilience Act takes effect <span class="font-mono text-amber-300">11 September 2026</span>. Penalties up to €15M or 2.5% of global turnover for non-compliance — and it requires lineage evidence that current SCA tools cannot provide.</p>
+      <p class="text-sm"><span class="font-semibold">Regulatory deadline.</span> EU Cyber Resilience Act reporting obligations have applied since <span class="font-mono text-amber-300">11 September 2026</span>, with full conformity required from <span class="font-mono text-amber-300">11 December 2027</span>. Penalties up to €15M or 2.5% of global turnover for non-compliance — and it requires lineage evidence that current SCA tools cannot provide.</p>
     </div>
   </div>
 </section>
@@ -335,15 +324,15 @@ cd vim
 go build -o bin/vim-cli ./cmd/vim-cli
 
 <span class="text-slate-500"># Compute a LineageID for any file</span>
-./bin/vim-cli identity README.md 'pkg:github/abduljaleel/vim@pre-alpha'
-<span class="text-emerald-400">SWHID: swh:1:cnt:5049b7304c2b1037...
-pURL:  pkg:github/abduljaleel/vim@pre-alpha
-TLSH:  5ca1d8a25f2136724b37cecb...</span>
+./bin/vim-cli identity examples/mythos/corpus/upstream/parse.go 'pkg:github/upstream/libparse@v1.2.0'
+<span class="text-emerald-400">SWHID: swh:1:cnt:77c681eaa2443a5c...
+pURL:  pkg:github/upstream/libparse@v1.2.0
+TLSH:  be51859067aae3562b502011...</span>
 
 <span class="text-slate-500"># Compare two files by similarity</span>
-./bin/vim-cli similarity a.c b.c
-<span class="text-emerald-400">TLSH distance: 48
-Result: MODERATE similarity (possibly related / patched variant)</span>
+./bin/vim-cli similarity examples/mythos/corpus/upstream/parse.go examples/mythos/corpus/patched-fork/parse.go
+<span class="text-emerald-400">TLSH distance: 25
+Result: HIGH similarity (likely same code, minor edits)</span>
 
 <span class="text-slate-500"># Trace a Mythos finding across a corpus of forks &amp; copies</span>
 ./bin/vim-cli query examples/mythos/findings.json examples/mythos/corpus
@@ -368,18 +357,18 @@ REVIEW · shares lineage, fix may or may not be applied (2):
       <ol class="space-y-10">
         <li class="pl-12 relative">
           <span class="absolute left-0 top-1 inline-flex items-center justify-center w-6 h-6 rounded-full border-2 border-sky-500 bg-slate-950 text-xs font-bold text-sky-400">1</span>
-          <h3 class="font-semibold text-lg">Foundation · Apr–May 2026</h3>
-          <p class="text-slate-400 mt-2">OpenSSF Sandbox submission · Alpha-Omega & CRC-P grant applications · Community engagement at OpenSSF Community Day NA.</p>
+          <h3 class="font-semibold text-lg">Foundation</h3>
+          <p class="text-slate-400 mt-2">OpenSSF Sandbox submission · Alpha-Omega & CRC-P grant applications · OpenSSF community engagement.</p>
         </li>
         <li class="pl-12 relative">
           <span class="absolute left-0 top-1 inline-flex items-center justify-center w-6 h-6 rounded-full border-2 border-slate-700 bg-slate-950 text-xs font-bold text-slate-400">2</span>
-          <h3 class="font-semibold text-lg">Technical build · Jun–Jul 2026</h3>
+          <h3 class="font-semibold text-lg">Technical build</h3>
           <p class="text-slate-400 mt-2">JanusGraph + Cassandra core · Software Heritage ingestion · Phase 1 GUAC integration · Mythos / Project Glasswing vulnerability report tie-in.</p>
         </li>
         <li class="pl-12 relative">
           <span class="absolute left-0 top-1 inline-flex items-center justify-center w-6 h-6 rounded-full border-2 border-slate-700 bg-slate-950 text-xs font-bold text-slate-400">3</span>
-          <h3 class="font-semibold text-lg">Community & market · Aug–Oct 2026</h3>
-          <p class="text-slate-400 mt-2">Alpha release at DEF CON 34 · EU CRA enforcement window outreach · OpenSSF Incubation application · Beta release with Phase 1 GUAC integration complete.</p>
+          <h3 class="font-semibold text-lg">Community & market</h3>
+          <p class="text-slate-400 mt-2">Alpha release · EU CRA compliance outreach · OpenSSF Incubation application · Beta release with Phase 1 GUAC integration complete.</p>
         </li>
       </ol>
     </div>

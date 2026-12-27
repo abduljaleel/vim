@@ -12,6 +12,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -25,6 +26,11 @@ import (
 
 // version is set at build time via -ldflags.
 var version = "0.0.0-dev"
+
+// exitPartial is the exit status when a report was processed but some of its
+// findings had to be skipped. A script can tell this from success (0), where
+// every finding was used, and from failure (1), where there is no result.
+const exitPartial = 2
 
 func main() {
 	if len(os.Args) < 2 {
@@ -166,14 +172,46 @@ func runIngest(args []string) {
 	fmt.Println("Findings:")
 	for _, v := range g.Vulnerabilities() {
 		_, impacts, err := g.BlastRadius(v.ID)
+		if errors.Is(err, graph.ErrNotInGraph) {
+			fmt.Printf("  - %s [%s] -> no identical copy; modified copies NOT CHECKED (only a SWHID was given)\n",
+				v.ID, strings.ToUpper(v.Severity))
+			continue
+		}
 		if err != nil {
 			fmt.Printf("  - %s [%s] -> %v\n", v.ID, strings.ToUpper(v.Severity), err)
 			continue
 		}
 		confirmed, review := tally(impacts)
+		if !impacts[0].Unit.ID.HasFuzzy() {
+			fmt.Printf("  - %s [%s] -> %d identical copies; modified copies NOT CHECKED (file too small or repetitive)\n",
+				v.ID, strings.ToUpper(v.Severity), confirmed)
+			continue
+		}
 		fmt.Printf("  - %s [%s] -> %d identical copies, %d related units to review\n",
 			v.ID, strings.ToUpper(v.Severity), confirmed, review)
 	}
+	printUncomparable(g, "")
+	exitWithProblems(report)
+}
+
+// exitWithProblems prints what was ignored or skipped in the report to stderr,
+// after the results, and exits with exitPartial if any finding was skipped.
+func exitWithProblems(report *graph.MythosReport) {
+	if len(report.Warnings) > 0 {
+		fmt.Fprintf(os.Stderr, "\nWarnings about the report (%d):\n", len(report.Warnings))
+		for _, w := range report.Warnings {
+			fmt.Fprintf(os.Stderr, "  - %s\n", w)
+		}
+	}
+	if len(report.Skipped) == 0 {
+		return
+	}
+	fmt.Fprintf(os.Stderr, "\nSkipped %d of %d findings, so these results are incomplete:\n",
+		len(report.Skipped), len(report.Skipped)+len(report.Findings))
+	for _, s := range report.Skipped {
+		fmt.Fprintf(os.Stderr, "  - %s: %s\n", s.ID, s.Reason)
+	}
+	os.Exit(exitPartial)
 }
 
 // runQuery prints the full blast radius for one finding, or all of them.
@@ -184,7 +222,7 @@ func runQuery(args []string) {
 	}
 	reportPath, corpusDir := args[0], args[1]
 
-	g, _, err := buildGraph(reportPath, corpusDir)
+	g, report, err := buildGraph(reportPath, corpusDir)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "query: %v\n", err)
 		os.Exit(1)
@@ -193,11 +231,17 @@ func runQuery(args []string) {
 	var targets []*graph.Vulnerability
 	if len(args) > 2 {
 		v, impacts, err := g.BlastRadius(args[2])
-		if err != nil {
+		if err != nil && !errors.Is(err, graph.ErrNotInGraph) {
+			for _, s := range report.Skipped {
+				if s.ID == args[2] {
+					err = fmt.Errorf("%s: %s", s.ID, s.Reason)
+				}
+			}
 			fmt.Fprintf(os.Stderr, "query: %v\n", err)
 			os.Exit(1)
 		}
 		printBlastRadius(g, v, impacts)
+		exitWithProblems(report)
 		return
 	}
 	targets = g.Vulnerabilities()
@@ -206,12 +250,13 @@ func runQuery(args []string) {
 			fmt.Println(strings.Repeat("─", 64))
 		}
 		_, impacts, err := g.BlastRadius(v.ID)
-		if err != nil {
+		if err != nil && !errors.Is(err, graph.ErrNotInGraph) {
 			fmt.Fprintf(os.Stderr, "query %s: %v\n", v.ID, err)
 			continue
 		}
 		printBlastRadius(g, v, impacts)
 	}
+	exitWithProblems(report)
 }
 
 // runLineage prints the lineage neighbourhood of a single file, independent
@@ -247,6 +292,11 @@ func runLineage(args []string) {
 
 	fmt.Printf("Lineage of %s\n", file)
 	fmt.Printf("  SWHID: swh:1:cnt:%s\n\n", key)
+	if !impacts[0].Unit.ID.HasFuzzy() {
+		fmt.Println("Modified copies NOT CHECKED: " + tooSmallReason)
+		return
+	}
+	defer printUncomparable(g, "")
 	if len(impacts) == 1 {
 		fmt.Println("No related units found in the corpus (no shared lineage).")
 		return
@@ -282,11 +332,21 @@ func buildGraph(reportPath, corpusDir string) (*graph.Graph, *graph.MythosReport
 	return g, report, nil
 }
 
-// scanCorpus walks corpusDir and adds every regular file as a CodeUnit.
+// vcsDirs are version-control internals. They hold history and metadata, not
+// code that ships, so scanning them only adds noise.
+var vcsDirs = map[string]bool{
+	".git": true, ".hg": true, ".svn": true, ".bzr": true, ".jj": true, "_darcs": true, "CVS": true,
+}
+
+// scanCorpus walks corpusDir and adds every regular file as a CodeUnit,
+// skipping dotfiles and version-control directories.
 func scanCorpus(g *graph.Graph, corpusDir string) error {
 	return filepath.WalkDir(corpusDir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
+		}
+		if d.IsDir() && path != corpusDir && vcsDirs[d.Name()] {
+			return filepath.SkipDir
 		}
 		if d.IsDir() || !d.Type().IsRegular() || strings.HasPrefix(d.Name(), ".") {
 			return nil
@@ -307,23 +367,47 @@ func scanCorpus(g *graph.Graph, corpusDir string) error {
 
 // attachReport resolves each finding's target to a SWHID and records the
 // vulnerability, adding the targeted unit if it is not already in the corpus.
+// Findings that cannot be resolved move to report.Skipped; it is an error only
+// if none are left.
 func attachReport(g *graph.Graph, report *graph.MythosReport, corpusDir string) error {
+	var attached []graph.MythosFinding
 	for _, f := range report.Findings {
-		swhid, err := resolveTarget(g, f.Target, corpusDir)
-		if err != nil {
-			return fmt.Errorf("finding %s: %w", f.ID, err)
+		if err := attachFinding(g, f, report, corpusDir); err != nil {
+			report.Skip(f.ID, err.Error())
+			continue
 		}
-		if err := g.AddVulnerability(graph.Vulnerability{
-			ID:           f.ID,
-			Source:       report.Source,
-			Severity:     f.Severity,
-			Summary:      f.Summary,
-			AffectsSWHID: swhid,
-		}); err != nil {
-			return err
-		}
+		attached = append(attached, f)
+	}
+	report.Findings = attached
+	if len(attached) == 0 {
+		return report.NoneUsable()
 	}
 	return nil
+}
+
+func attachFinding(g *graph.Graph, f graph.MythosFinding, report *graph.MythosReport, corpusDir string) error {
+	swhid, err := resolveTarget(g, f.Target, corpusDir)
+	if err != nil {
+		return err
+	}
+
+	var pkg *identity.PURL
+	if f.Target.PURL != "" {
+		p, err := identity.ParsePURL(f.Target.PURL)
+		if err != nil {
+			report.Warnings = append(report.Warnings, fmt.Sprintf("%s: ignored target.purl: %v", f.ID, err))
+		} else {
+			pkg = &p
+		}
+	}
+	return g.AddVulnerability(graph.Vulnerability{
+		ID:           f.ID,
+		Source:       report.Source,
+		PURL:         pkg,
+		Severity:     f.Severity,
+		Summary:      f.Summary,
+		AffectsSWHID: swhid,
+	})
 }
 
 // resolveTarget returns the SWHID object id a finding refers to. A pre-computed
@@ -331,14 +415,18 @@ func attachReport(g *graph.Graph, report *graph.MythosReport, corpusDir string) 
 // corpus) is hashed and ensured present in the graph.
 func resolveTarget(g *graph.Graph, t graph.MythosTarget, corpusDir string) (string, error) {
 	if t.SWHID != "" {
-		if strings.HasPrefix(t.SWHID, "swh:") {
-			parsed, err := identity.ParseSWHID(t.SWHID)
-			if err != nil {
-				return "", err
-			}
-			return parsed.ObjectID, nil
+		raw := t.SWHID
+		if !strings.HasPrefix(raw, "swh:") {
+			raw = "swh:1:cnt:" + raw
 		}
-		return t.SWHID, nil
+		parsed, err := identity.ParseSWHID(raw)
+		if err != nil {
+			return "", err
+		}
+		if parsed.ObjectType != identity.SWHIDContent {
+			return "", fmt.Errorf("SWHID %s does not identify a file (type cnt)", t.SWHID)
+		}
+		return parsed.ObjectID, nil
 	}
 
 	full := t.Path
@@ -350,39 +438,56 @@ func resolveTarget(g *graph.Graph, t graph.MythosTarget, corpusDir string) (stri
 		return "", fmt.Errorf("reading target %s: %w", t.Path, err)
 	}
 
-	var pkg *identity.PURL
-	if t.PURL != "" {
-		p, err := identity.ParsePURL(t.PURL)
-		if err != nil {
-			return "", err
-		}
-		pkg = &p
-	}
-
 	key := identity.ComputeContentSWHID(content).ObjectID
 	if _, ok := g.UnitByKey(key); !ok {
 		repo, p := splitRepoPath(t.Path)
-		g.AddCodeUnit(content, pkg, graph.Occurrence{Repo: repo, Path: p})
+		g.AddCodeUnit(content, nil, graph.Occurrence{Repo: repo, Path: p})
 	}
 	return key, nil
 }
 
-// printBlastRadius renders a finding and every code unit it reaches.
+const tooSmallReason = "this file is too small or too repetitive to fingerprint\n" +
+	"(TLSH), so only byte-identical copies can be found."
+
+// printUncomparable says how many corpus files the similarity search could not
+// cover, so that an empty or short result is not read as a clean one.
+func printUncomparable(g *graph.Graph, indent string) {
+	if n := g.NumUncomparable(); n > 0 {
+		fmt.Printf("\n%[1]sNote: %[2]d files in the corpus were not compared for similarity: they are too small or\n"+
+			"%[1]stoo repetitive to fingerprint (TLSH), so they were only checked for exact matches.\n", indent, n)
+	}
+}
+
+// printBlastRadius renders a finding and every code unit it reaches. impacts is
+// empty when the vulnerable file itself is not in the corpus.
 func printBlastRadius(g *graph.Graph, v *graph.Vulnerability, impacts []graph.Impact) {
 	fmt.Printf("Vulnerability %s  [%s]  (source: %s)\n", v.ID, strings.ToUpper(v.Severity), v.Source)
 	if v.Summary != "" {
 		fmt.Printf("  %s\n", v.Summary)
 	}
-	origin := impacts[0].Unit
-	fmt.Printf("  Origin SWHID: swh:1:cnt:%s\n", origin.Key())
-	if origin.ID.PURL != nil {
-		fmt.Printf("  Origin pURL:  %s\n", origin.ID.PURL.String())
+	fmt.Printf("  Origin SWHID: swh:1:cnt:%s\n", v.AffectsSWHID)
+	if v.PURL != nil {
+		fmt.Printf("  Origin pURL:  %s\n", v.PURL.String())
 	}
+	if len(impacts) == 0 {
+		fmt.Print("\n  The corpus has no identical copy of the vulnerable code.\n" +
+			"  Modified copies NOT CHECKED: the finding gives only a SWHID, and comparing needs the file\n" +
+			"  itself. Add the file to the corpus, or give its path in the report.\n")
+		return
+	}
+	origin := impacts[0].Unit
 	fmt.Printf("\nBlast radius — lineage threshold TLSH <= %d:\n\n", g.FuzzyThreshold())
 
 	fmt.Printf("  CONFIRMED · byte-identical copies of the vulnerable code (%d):\n", len(origin.Occurrences))
 	for _, o := range origin.Occurrences {
 		fmt.Printf("    - %s\n", o)
+	}
+
+	if !origin.ID.HasFuzzy() {
+		fmt.Printf("\n  REVIEW · modified copies NOT CHECKED: %s\n", strings.ReplaceAll(tooSmallReason, "\n", "\n  "))
+		fmt.Printf("\n  Summary: %d locations carry identical vulnerable code; modified copies were not checked.\n",
+			len(origin.Occurrences))
+		return
 	}
 
 	fuzzy := impacts[1:]
@@ -392,7 +497,7 @@ func printBlastRadius(g *graph.Graph, v *graph.Vulnerability, impacts []graph.Im
 	}
 	fmt.Printf("\n  REVIEW · shares lineage, fix may or may not be applied (%d):\n", reviewLocs)
 	if len(fuzzy) == 0 {
-		fmt.Println("    (none)")
+		fmt.Println("    (none found among the files that could be compared)")
 	}
 	for _, im := range fuzzy {
 		for _, o := range im.Unit.Occurrences {
@@ -403,6 +508,7 @@ func printBlastRadius(g *graph.Graph, v *graph.Vulnerability, impacts []graph.Im
 	confirmed, review := tally(impacts)
 	fmt.Printf("\n  Summary: %d locations carry identical vulnerable code; %d related units need review.\n",
 		confirmed, review)
+	printUncomparable(g, "  ")
 }
 
 // tally counts confirmed identical copies (origin occurrences) and the number
@@ -458,6 +564,11 @@ Inheritance graph (Mythos findings + a corpus):
 Other:
   version                  Print the CLI version
   help                     Show this help
+
+Exit status:
+  0  success; every finding in the report was used
+  1  failure; no result
+  2  results printed, but some findings were skipped (listed on stderr)
 
 A Mythos report is JSON (see examples/mythos/findings.json). The corpus is a
 directory of source files VIM scans for forks, vendored copies, and variants.
