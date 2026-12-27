@@ -69,7 +69,7 @@ li b{font-size:23px;font-weight:800;letter-spacing:-.02em;display:block;margin-b
 .run :focus-visible,.file :focus-visible{outline-color:#fff}
 .btn{background:var(--hot);color:var(--ink);font-weight:800;text-decoration:none;padding:15px 24px;border-radius:99px}.btn:hover{background:#fff}
 .code{background:#40101d;padding:16px 22px 24px}.code button{display:block;margin-left:auto;min-height:44px;padding:0 20px;border:0;border-radius:99px;background:#fff;color:var(--ink);font:800 15px Schibsted,sans-serif;cursor:pointer}
-.code pre{font-size:15px;line-height:1.9;margin-top:8px}
+.code pre{font-size:15px;line-height:1.9;margin-top:8px;white-space:pre-wrap;overflow-wrap:anywhere;padding-left:2ch;text-indent:-2ch}
 .next{padding-block:clamp(60px,8vw,110px)}.next ol{gap:36px;margin-bottom:44px}.next li{border-top:6px solid var(--hot);padding-top:16px}
 footer{display:flex;flex-wrap:wrap;gap:10px 26px;padding-block:28px;border-top:2px solid #ffe3e8}footer span{margin-right:auto}
 @media(max-width:860px){
