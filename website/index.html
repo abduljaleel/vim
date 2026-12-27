@@ -1,408 +1,117 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>VIM — Vulnerability Inheritance Map</title>
-  <meta name="description" content="An open-source graph database that maps vulnerability lineage across forks, vendored dependencies, and compiled binaries. Apache 2.0. Targeting OpenSSF." />
-  <meta property="og:title" content="VIM — Vulnerability Inheritance Map" />
-  <meta property="og:description" content="Mapping vulnerability lineage across the software supply chain." />
-  <meta property="og:type" content="website" />
-  <meta property="og:url" content="https://abduljaleel.xyz/vim/" />
-  <link rel="canonical" href="https://abduljaleel.xyz/vim/" />
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230f172a'/%3E%3Ctext x='32' y='42' font-family='ui-monospace,monospace' font-size='28' font-weight='700' text-anchor='middle' fill='%2338bdf8'%3EV%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="tailwind.css" />
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <style>
-    body { font-family: 'Inter', system-ui, sans-serif; }
-    code, pre, .mono { font-family: 'JetBrains Mono', ui-monospace, monospace; }
-    .gradient-text {
-      background: linear-gradient(90deg, #38bdf8 0%, #818cf8 50%, #c084fc 100%);
-      -webkit-background-clip: text;
-      background-clip: text;
-      color: transparent;
-    }
-    .grid-bg {
-      background-image:
-        linear-gradient(rgba(255,255,255,0.04) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(255,255,255,0.04) 1px, transparent 1px);
-      background-size: 32px 32px;
-    }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VIM: find every copy of a vulnerability</title>
+<meta name="description" content="VIM takes one vulnerable file and finds the forks, pasted copies and edited versions that share it. An open-source prototype, Apache 2.0.">
+<meta name="theme-color" content="#ffffff">
+<meta name="color-scheme" content="light">
+<link rel="canonical" href="https://abduljaleel.xyz/vim/">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="preload" href="fonts/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="styles.css">
+<meta property="og:title" content="VIM: one bug, every copy of it">
+<meta property="og:description" content="Point VIM at one vulnerable file. It finds the forks, pasted copies and edited versions that share it.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://abduljaleel.xyz/vim/">
+<meta property="og:image" content="https://abduljaleel.xyz/vim/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 </head>
-<body class="bg-slate-950 text-slate-100 antialiased">
-
-<!-- Nav -->
-<header class="sticky top-0 z-30 backdrop-blur border-b border-slate-800/70 bg-slate-950/80">
-  <div class="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
-    <a href="#" class="flex items-center gap-2 font-semibold tracking-tight">
-      <span class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-slate-900 border border-slate-700">
-        <span class="text-sky-400 font-bold mono">V</span>
-      </span>
-      <span>VIM</span>
-      <span class="text-slate-500 text-sm hidden sm:inline">— Vulnerability Inheritance Map</span>
-    </a>
-    <nav class="flex items-center gap-6 text-sm text-slate-300">
-      <a href="#problem" class="hover:text-white">Problem</a>
-      <a href="#mythos" class="hover:text-white">Mythos</a>
-      <a href="#how" class="hover:text-white hidden sm:inline">How it works</a>
-      <a href="#ecosystem" class="hover:text-white hidden md:inline">Ecosystem</a>
-      <a href="#roadmap" class="hover:text-white hidden md:inline">Roadmap</a>
-      <a href="https://github.com/abduljaleel/vim" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-md bg-white text-slate-900 font-medium hover:bg-slate-200">
-        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.37 0 0 5.37 0 12a12 12 0 008.21 11.39c.6.11.82-.26.82-.58v-2c-3.34.73-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.09-.75.08-.73.08-.73 1.21.08 1.84 1.24 1.84 1.24 1.07 1.84 2.81 1.31 3.5 1 .11-.78.42-1.31.76-1.61-2.67-.3-5.47-1.34-5.47-5.95 0-1.31.47-2.39 1.24-3.23-.12-.3-.54-1.53.12-3.18 0 0 1-.32 3.3 1.23A11.5 11.5 0 0112 5.8c1.02.01 2.05.14 3.01.4 2.3-1.55 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.77.84 1.24 1.92 1.24 3.23 0 4.62-2.81 5.65-5.49 5.95.43.37.81 1.1.81 2.22v3.29c0 .32.22.7.82.58A12 12 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>
-        GitHub
-      </a>
-    </nav>
-  </div>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="band top">
+  <a class="logo" href="#main"><img src="favicon.svg" alt="" width="36" height="36">VIM <span>Vulnerability Inheritance Map</span></a>
+  <nav aria-label="Page"><a href="#names">How it works</a><a href="#why">Why it matters</a><a href="#run">Try it</a><a href="https://github.com/abduljaleel/vim">GitHub</a></nav>
 </header>
-
-<!-- Hero -->
-<section class="relative overflow-hidden">
-  <div class="absolute inset-0 grid-bg opacity-60"></div>
-  <div class="absolute inset-0 bg-gradient-to-b from-transparent via-slate-950/60 to-slate-950"></div>
-  <div class="relative max-w-6xl mx-auto px-6 pt-24 pb-20">
-    <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-900/70 border border-slate-800 text-xs text-slate-300 mb-8">
-      <span class="inline-block w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
-      Pre-launch · Targeting OpenSSF Sandbox · Apache 2.0
-    </div>
-    <h1 class="text-5xl sm:text-6xl lg:text-7xl font-bold tracking-tight leading-[1.05]">
-      Mythos finds the zero-day.<br />
-      <span class="gradient-text">VIM maps its blast radius.</span>
-    </h1>
-    <p class="mt-8 text-lg sm:text-xl text-slate-300 max-w-3xl leading-relaxed">
-      Claude Mythos Preview is surfacing critical zero-days faster than any team can track where they live. VIM is the lineage layer that turns a single upstream finding into the full map of every fork, vendored copy, and compiled binary running the same vulnerable code.
-    </p>
-    <div class="mt-10 flex flex-wrap gap-3">
-      <a href="https://github.com/abduljaleel/vim" class="inline-flex items-center gap-2 px-5 py-3 rounded-lg bg-sky-500 text-slate-950 font-semibold hover:bg-sky-400 transition">
-        View on GitHub
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 8l4 4m0 0l-4 4m4-4H3"/></svg>
-      </a>
-      <a href="#how" class="inline-flex items-center gap-2 px-5 py-3 rounded-lg border border-slate-700 text-slate-200 hover:bg-slate-900 transition">
-        How it works
-      </a>
-      <a href="#contact" class="inline-flex items-center gap-2 px-5 py-3 rounded-lg border border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700 transition">
-        Contact
-      </a>
-    </div>
+<main id="main">
+<section class="hero">
+  <div class="band head">
+    <h1>One bug.<br>Every copy of it.</h1>
+    <p>Code gets forked, pasted and renamed, and its bugs go with it. Point VIM at one vulnerable file and it finds the others that share it. This is a real scan of its sample code: widen the blast and open a file.</p>
+  </div>
+  <div class="zone" id="zone"><svg id="svg" role="group" aria-label="Files placed by how different they are from the vulnerable file"></svg><noscript><p class="band">This picture needs JavaScript. The scan it shows: two files are identical to the vulnerable one, two more are close relatives at distances 25 and 26, and one is unrelated at 188.</p></noscript></div>
+  <div class="band dial">
+    <label for="reach">How different can a copy be? <b id="reach-v">100</b></label>
+    <input type="range" id="reach" min="0" max="200" value="100">
+    <div class="ends"><span>0, identical</span><span>VIM’s default is 100</span><span>200, nothing alike</span></div>
   </div>
 </section>
 
-<!-- Problem -->
-<section id="problem" class="border-t border-slate-900">
-  <div class="max-w-6xl mx-auto px-6 py-24">
-    <div class="max-w-3xl">
-      <p class="text-sm uppercase tracking-widest text-sky-400 font-medium">The problem</p>
-      <h2 class="mt-4 text-3xl sm:text-4xl font-bold tracking-tight">Finding bugs is cheap. Tracking where they live is not.</h2>
-      <p class="mt-6 text-lg text-slate-300 leading-relaxed">
-        Frontier models like Anthropic's <a href="https://red.anthropic.com/2026/mythos-preview/" class="text-sky-400 hover:text-white underline decoration-sky-500/40">Claude Mythos Preview</a> have collapsed the cost of finding flaws. The bottleneck now is mapping where the vulnerable code actually lives. No existing tool answers the question: <em class="text-white">given a vulnerability in project X, which forks, vendored copies, and compiled binaries are also affected?</em>
-      </p>
-    </div>
+<section class="band file" aria-live="polite">
+  <div class="verdict"><h2 id="v-name"></h2><p class="tag" id="v-tag"></p><p id="v-text"></p></div>
+  <div class="diff"><p id="d-cap"></p><pre id="d-code" tabindex="0"></pre></div>
+</section>
 
-    <div class="mt-14 grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
-      <div class="p-6 rounded-xl border border-slate-800 bg-slate-900/40">
-        <p class="text-4xl font-bold gradient-text">59.3%</p>
-        <p class="mt-3 text-slate-300 leading-relaxed">of vulnerable copied files are C code — invisible to package-level SCA tools.</p>
-        <p class="mt-4 text-xs text-slate-500">World of Code research, Mockus et al.</p>
-      </div>
-      <div class="p-6 rounded-xl border border-slate-800 bg-slate-900/40">
-        <p class="text-4xl font-bold gradient-text">17%</p>
-        <p class="mt-3 text-slate-300 leading-relaxed">of open-source components enter codebases outside package managers entirely.</p>
-        <p class="mt-4 text-xs text-slate-500">Black Duck 2026 OSSRA</p>
-      </div>
-      <div class="p-6 rounded-xl border border-slate-800 bg-slate-900/40">
-        <p class="text-4xl font-bold gradient-text">37 days</p>
-        <p class="mt-3 text-slate-300 leading-relaxed">median patch-porting delay across hard forks — 25%+ take over 3 months.</p>
-        <p class="mt-4 text-xs text-slate-500">Pan et al., ISSTA 2024</p>
-      </div>
+<section class="twins">
+  <div class="band">
+    <h2>Two files, nearly the same distance away. One is fixed. The other isn’t.</h2>
+    <div class="pair">
+      <article><b>25</b><h3>patched-fork</h3><p>Somebody added the missing length check. It’s safe.</p></article>
+      <article class="bad"><b>26</b><h3>cosmetic-fork</h3><p>Somebody renamed a variable. The hole is still there.</p></article>
     </div>
-
-    <div class="mt-10 p-6 rounded-xl border border-amber-900/40 bg-amber-950/20 text-amber-100/90">
-      <p class="text-sm"><span class="font-semibold">Regulatory deadline.</span> EU Cyber Resilience Act reporting obligations have applied since <span class="font-mono text-amber-300">11 September 2026</span>, with full conformity required from <span class="font-mono text-amber-300">11 December 2027</span>. Penalties up to €15M or 2.5% of global turnover for non-compliance — and it requires lineage evidence that current SCA tools cannot provide.</p>
-    </div>
+    <p class="lead">Looking alike proves a shared past, not a shared bug. So VIM only confirms files that match byte for byte. Everything else it finds goes on a review list, for a person to read.</p>
   </div>
 </section>
 
-<!-- Mythos: the discovery engine -->
-<section id="mythos" class="border-t border-slate-900 bg-slate-950 relative overflow-hidden">
-  <div class="absolute inset-0 grid-bg opacity-30"></div>
-  <div class="relative max-w-6xl mx-auto px-6 py-24">
-    <div class="rounded-2xl border border-indigo-500/30 bg-gradient-to-br from-indigo-950/40 via-slate-900/40 to-purple-950/30 p-8 sm:p-12">
-      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/10 border border-indigo-400/30 text-xs text-indigo-200 mb-6">
-        <span class="inline-block w-2 h-2 rounded-full bg-indigo-400 animate-pulse"></span>
-        The discovery engine
-      </div>
-      <h2 class="text-3xl sm:text-4xl font-bold tracking-tight">
-        Built for the discovery wave from <span class="gradient-text">Claude Mythos Preview</span>.
-      </h2>
-      <p class="mt-6 text-lg text-slate-300 max-w-3xl leading-relaxed">
-        Anthropic's <a href="https://red.anthropic.com/2026/mythos-preview/" class="text-indigo-300 underline decoration-indigo-500/40 hover:decoration-indigo-300">Claude Mythos Preview</a> is, in its own words,
-        <em class="text-white">"capable of identifying and then exploiting zero-day vulnerabilities in every major operating system and every major web browser."</em>
-        In a single month it surfaced thousands of high- and critical-severity bugs — among them a 27-year-old flaw in OpenBSD and a 16-year-old vulnerability in FFmpeg.
-      </p>
-      <p class="mt-5 text-lg text-slate-300 max-w-3xl leading-relaxed">
-        This is <span class="text-white font-medium">a different kind of tool doing a different kind of work</span>. And finding the bug faster isn't enough — the moment Mythos reports a flaw upstream, the urgent question becomes: <em class="text-white">where else does this exact code already live?</em> That is the question VIM exists to answer.
-      </p>
-
-      <div class="mt-10 grid sm:grid-cols-3 gap-4">
-        <div class="rounded-xl border border-slate-800 bg-slate-950/60 p-5">
-          <div class="text-xs uppercase tracking-widest text-indigo-300/80">1 · Discovery</div>
-          <p class="mt-2 font-semibold">Mythos · Project Glasswing</p>
-          <p class="mt-2 text-sm text-slate-400">Finds the zero-day in upstream code.</p>
-        </div>
-        <div class="rounded-xl border border-indigo-500/40 bg-indigo-950/30 p-5 ring-1 ring-indigo-500/20">
-          <div class="text-xs uppercase tracking-widest text-indigo-300">2 · Lineage</div>
-          <p class="mt-2 font-semibold text-white">VIM</p>
-          <p class="mt-2 text-sm text-slate-300">Traces every fork, vendored copy, and modified variant carrying the same code.</p>
-        </div>
-        <div class="rounded-xl border border-slate-800 bg-slate-950/60 p-5">
-          <div class="text-xs uppercase tracking-widest text-indigo-300/80">3 · Remediation</div>
-          <p class="mt-2 font-semibold">GUAC · OSV · deps.dev</p>
-          <p class="mt-2 text-sm text-slate-400">Maps affected artifacts and drives the fix downstream.</p>
-        </div>
-      </div>
-
-      <div class="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm">
-        <a href="https://red.anthropic.com/2026/mythos-preview/" class="text-indigo-300 hover:text-white">Mythos Preview announcement &rarr;</a>
-        <a href="https://blog.cloudflare.com/cyber-frontier-models/" class="text-slate-400 hover:text-white">Why faster isn't enough &rarr;</a>
-      </div>
-    </div>
+<section class="band names" id="names">
+  <h2>Three names for the same code</h2>
+  <p class="lead">Package scanners read the label on the box. Copied code has no box, so VIM identifies each file in three ways at once.</p>
+  <div class="three">
+    <article><svg viewBox="0 0 120 90" aria-hidden="true"><path d="M8 45 40 10h72v70H40z" fill="#fff" stroke="#2a0610" stroke-width="6"/><circle cx="42" cy="45" r="8" fill="#ff3355"/><path d="M62 34h36M62 54h24" stroke="#2a0610" stroke-width="6"/></svg><h3>Its label</h3><p>The package name and version it was published under. Easy to read, and lost the moment someone copies the file.</p><code>pkg:github/upstream/libparse@v1.2.0</code><small>pURL</small></article>
+    <article><svg viewBox="0 0 120 90" aria-hidden="true"><g fill="none" stroke="#2a0610" stroke-width="6" stroke-linecap="round"><path d="M28 82c-6-22-4-68 32-68s38 40 30 68"/><path d="M42 84c-6-22-4-54 18-54s22 32 16 56"/><path d="M58 86c-4-16-4-38 2-38s6 22 2 38" stroke="#ff3355"/></g></svg><h3>Its fingerprint</h3><p>Worked out from the exact contents. The same bytes give the same print, whatever the file is called or wherever it sits.</p><code>swh:1:cnt:77c681eaa2443a5c…</code><small>SWHID</small></article>
+    <article><svg viewBox="0 0 120 90" aria-hidden="true"><g stroke="#2a0610" stroke-width="6"><circle cx="38" cy="34" r="20" fill="#ff3355"/><circle cx="84" cy="34" r="20" fill="#ff93a5"/><path d="M8 88c4-24 56-24 60 0M56 88c4-24 54-24 58 0" fill="none"/></g></svg><h3>Its family likeness</h3><p>A blurry hash that barely moves when the code is edited. The gap between two of them says how closely related they are.</p><code>be51859067aae3562b502011…</code><small>TLSH</small></article>
   </div>
 </section>
 
-<!-- How it works -->
-<section id="how" class="border-t border-slate-900 bg-slate-950">
-  <div class="max-w-6xl mx-auto px-6 py-24">
-    <p class="text-sm uppercase tracking-widest text-sky-400 font-medium">How it works</p>
-    <h2 class="mt-4 text-3xl sm:text-4xl font-bold tracking-tight">Trilateral identity resolution.</h2>
-    <p class="mt-6 text-lg text-slate-300 max-w-3xl leading-relaxed">
-      VIM identifies every code unit three ways at once. Combined, they survive renames, vendoring, forks, and non-trivial edits.
-    </p>
-
-    <div class="mt-14 grid md:grid-cols-3 gap-6">
-      <div class="p-6 rounded-xl border border-slate-800 bg-gradient-to-b from-slate-900 to-slate-950">
-        <div class="text-xs font-medium text-slate-500 uppercase tracking-widest">Extrinsic</div>
-        <h3 class="mt-2 text-xl font-semibold">pURL</h3>
-        <p class="mt-3 text-slate-400 text-sm leading-relaxed">ECMA-427 package identity. Ecosystem-aware. Aligned with OSV, GUAC, and deps.dev.</p>
-        <pre class="mt-4 text-xs bg-slate-950 border border-slate-800 rounded-lg p-3 text-sky-200 overflow-x-auto">pkg:npm/lodash@4.17.21</pre>
-      </div>
-      <div class="p-6 rounded-xl border border-slate-800 bg-gradient-to-b from-slate-900 to-slate-950">
-        <div class="text-xs font-medium text-slate-500 uppercase tracking-widest">Intrinsic</div>
-        <h3 class="mt-2 text-xl font-semibold">SWHID</h3>
-        <p class="mt-3 text-slate-400 text-sm leading-relaxed">Software Heritage ID. Content-addressable. Identifies code by what it <em>is</em>, not what it's called.</p>
-        <pre class="mt-4 text-xs bg-slate-950 border border-slate-800 rounded-lg p-3 text-sky-200 overflow-x-auto">swh:1:cnt:3b18e512...</pre>
-      </div>
-      <div class="p-6 rounded-xl border border-slate-800 bg-gradient-to-b from-slate-900 to-slate-950">
-        <div class="text-xs font-medium text-slate-500 uppercase tracking-widest">Fuzzy</div>
-        <h3 class="mt-2 text-xl font-semibold">TLSH</h3>
-        <p class="mt-3 text-slate-400 text-sm leading-relaxed">Locality-sensitive hash. Survives patches and refactors. Similarity becomes a distance query.</p>
-        <pre class="mt-4 text-xs bg-slate-950 border border-slate-800 rounded-lg p-3 text-sky-200 overflow-x-auto">5ca1d8a25f213672...</pre>
-      </div>
-    </div>
-
-    <!-- Prototype signal -->
-    <div class="mt-14 p-6 rounded-xl border border-slate-800 bg-slate-900/40">
-      <p class="text-sm uppercase tracking-widest text-sky-400 font-medium">Prototype signal</p>
-      <p class="mt-3 text-slate-300">Measured TLSH distance in our end-to-end test harness:</p>
-      <div class="mt-5 overflow-x-auto">
-        <table class="w-full text-sm">
-          <thead class="text-slate-400 border-b border-slate-800">
-            <tr>
-              <th class="text-left py-2 font-medium">Relationship</th>
-              <th class="text-right py-2 font-medium">TLSH distance</th>
-              <th class="text-right py-2 font-medium hidden sm:table-cell">Separation</th>
-            </tr>
-          </thead>
-          <tbody class="mono text-slate-200">
-            <tr class="border-b border-slate-800/60">
-              <td class="py-3">Byte-identical</td>
-              <td class="text-right text-emerald-400">0</td>
-              <td class="text-right text-slate-500 hidden sm:table-cell">—</td>
-            </tr>
-            <tr class="border-b border-slate-800/60">
-              <td class="py-3">Single-site security patch</td>
-              <td class="text-right text-sky-400">48</td>
-              <td class="text-right text-slate-500 hidden sm:table-cell">baseline</td>
-            </tr>
-            <tr>
-              <td class="py-3">Unrelated code</td>
-              <td class="text-right text-rose-400">297</td>
-              <td class="text-right text-slate-500 hidden sm:table-cell">6.2×</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <p class="mt-4 text-xs text-slate-500">Runnable: <code class="bg-slate-950 px-1.5 py-0.5 rounded">go test ./pkg/identity/</code></p>
-    </div>
+<section class="why" id="why">
+  <div class="band">
+    <h2>Finding bugs got cheap. Finding the copies didn’t.</h2>
+    <p class="lead">AI models such as Anthropic’s <a href="https://red.anthropic.com/2026/mythos-preview/">Claude Mythos Preview</a> now find serious flaws in old, widely used code. Each one raises the same question: <a href="https://blog.cloudflare.com/cyber-frontier-models/">where else does this live?</a></p>
+    <dl>
+      <div><dt>59.3%</dt><dd>of vulnerable copied files are written in C, which package scanners don’t see. <cite>World of Code research, Mockus et al.</cite></dd></div>
+      <div><dt>17%</dt><dd>of open-source components arrive outside any package manager. <cite>Black Duck OSSRA, 2026</cite></dd></div>
+      <div><dt>37 days</dt><dd>is the median wait for a patch to reach a hard fork. More than a quarter take over three months. <cite>Pan et al., ISSTA 2024</cite></dd></div>
+    </dl>
+    <p class="law"><b>In the EU this is becoming law.</b> Under the Cyber Resilience Act, manufacturers have had to report actively exploited vulnerabilities since 11 September 2026. Full compliance is due by 11 December 2027, with fines of up to €15 million or 2.5% of worldwide turnover.</p>
   </div>
 </section>
 
-<!-- Ecosystem -->
-<section id="ecosystem" class="border-t border-slate-900">
-  <div class="max-w-6xl mx-auto px-6 py-24">
-    <p class="text-sm uppercase tracking-widest text-sky-400 font-medium">Ecosystem</p>
-    <h2 class="mt-4 text-3xl sm:text-4xl font-bold tracking-tight">Designed to complement, not replace.</h2>
-    <p class="mt-6 text-lg text-slate-300 max-w-3xl leading-relaxed">
-      VIM is the lineage layer between upstream discovery and downstream remediation. It is built to interoperate with existing OpenSSF projects — not duplicate them.
-    </p>
-
-    <div class="mt-14 overflow-x-auto">
-      <table class="w-full text-sm border border-slate-800 rounded-xl overflow-hidden">
-        <thead class="bg-slate-900 text-slate-300">
-          <tr>
-            <th class="text-left p-4 font-semibold">Existing tool</th>
-            <th class="text-left p-4 font-semibold">What it does</th>
-            <th class="text-left p-4 font-semibold">How VIM extends it</th>
-          </tr>
-        </thead>
-        <tbody class="text-slate-300 divide-y divide-slate-900">
-          <tr>
-            <td class="p-4 font-medium text-white">GUAC</td>
-            <td class="p-4">Artifact composition</td>
-            <td class="p-4 text-slate-400">Adds fork lineage + code-level provenance</td>
-          </tr>
-          <tr>
-            <td class="p-4 font-medium text-white">OSV</td>
-            <td class="p-4">Vuln-to-version mapping</td>
-            <td class="p-4 text-slate-400">Traces vulns across forks and copies</td>
-          </tr>
-          <tr>
-            <td class="p-4 font-medium text-white">deps.dev</td>
-            <td class="p-4">Dependency resolution</td>
-            <td class="p-4 text-slate-400">Tracks vendored code outside dep trees</td>
-          </tr>
-          <tr>
-            <td class="p-4 font-medium text-white">Scorecard</td>
-            <td class="p-4">Security posture</td>
-            <td class="p-4 text-slate-400">Monitors patch propagation across forks</td>
-          </tr>
-          <tr>
-            <td class="p-4 font-medium text-white">SLSA / Sigstore</td>
-            <td class="p-4">Build integrity</td>
-            <td class="p-4 text-slate-400">Connects binary provenance to source lineage</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-
-    <div class="mt-14">
-      <p class="text-sm uppercase tracking-widest text-sky-400 font-medium mb-4">Data sources</p>
-      <div class="flex flex-wrap gap-3">
-        <span class="px-4 py-2 rounded-full border border-slate-800 bg-slate-900/40 text-sm">Software Heritage</span>
-        <span class="px-4 py-2 rounded-full border border-slate-800 bg-slate-900/40 text-sm">World of Code</span>
-        <span class="px-4 py-2 rounded-full border border-slate-800 bg-slate-900/40 text-sm">OSV.dev</span>
-        <span class="px-4 py-2 rounded-full border border-slate-800 bg-slate-900/40 text-sm">deps.dev</span>
-        <span class="px-4 py-2 rounded-full border border-slate-800 bg-slate-900/40 text-sm">GUAC</span>
-        <span class="px-4 py-2 rounded-full border border-slate-800 bg-slate-900/40 text-sm">CISA KEV</span>
-        <span class="px-4 py-2 rounded-full border border-slate-800 bg-slate-900/40 text-sm">Sigstore / Rekor</span>
-        <span class="px-4 py-2 rounded-full border border-slate-800 bg-slate-900/40 text-sm">SBOM (SPDX, CycloneDX)</span>
-      </div>
-    </div>
-  </div>
+<section class="band fits">
+  <h2>Between the finding and the fix</h2>
+  <ol>
+    <li><b>Someone finds a flaw</b><p>A researcher, a scanner or an AI model reports one vulnerable file.</p></li>
+    <li class="us"><b>VIM finds the family</b><p>Exact copies are confirmed. Close relatives are listed for review.</p></li>
+    <li><b>The fix goes out</b><p>Tools such as OSV, GUAC and deps.dev track who needs the update. Connecting VIM to GUAC is planned.</p></li>
+  </ol>
 </section>
 
-<!-- Quickstart -->
-<section class="border-t border-slate-900 bg-slate-950">
-  <div class="max-w-6xl mx-auto px-6 py-24">
-    <p class="text-sm uppercase tracking-widest text-sky-400 font-medium">Try the prototype</p>
-    <h2 class="mt-4 text-3xl sm:text-4xl font-bold tracking-tight">From a Mythos finding to its blast radius — today.</h2>
-    <p class="mt-6 text-lg text-slate-300 max-w-3xl leading-relaxed">
-      The trilateral identity layer and an in-memory inheritance graph are runnable right now — including ingesting a Mythos report and tracing a finding across a corpus of forks and copies. The persistent graph backend (JanusGraph + Cassandra) and GUAC integration land later in the roadmap.
-    </p>
-
-    <div class="mt-10 rounded-xl border border-slate-800 bg-black/60 overflow-hidden">
-      <div class="px-4 py-2 border-b border-slate-800 text-xs text-slate-500 flex items-center gap-2">
-        <span class="w-2 h-2 rounded-full bg-rose-500"></span>
-        <span class="w-2 h-2 rounded-full bg-amber-500"></span>
-        <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-        <span class="ml-3 mono">bash</span>
-      </div>
-<pre class="p-5 text-sm text-slate-200 overflow-x-auto mono"><span class="text-slate-500"># Clone and build</span>
-git clone https://github.com/abduljaleel/vim.git
+<section class="run" id="run"><div class="band">
+  <div><h2>Run the same scan</h2>
+  <p>You need Go. The report and sample files are in the repository, so you’ll see the result on this page.</p>
+  <p><b>This is an early prototype.</b> It compares files in a folder and keeps results in memory. Scanning at the scale of public code, saving the map, and tracing compiled programs are still to be built.</p>
+  <p class="links"><a class="btn" href="https://github.com/abduljaleel/vim">View VIM on GitHub</a><a href="https://github.com/abduljaleel/vim/issues">Ask a question</a></p></div>
+  <div class="code"><button type="button" id="copy">Copy</button><pre id="cmd" tabindex="0">git clone https://github.com/abduljaleel/vim.git
 cd vim
 go build -o bin/vim-cli ./cmd/vim-cli
+./bin/vim-cli query \
+  examples/mythos/findings.json \
+  examples/mythos/corpus</pre></div>
+</div></section>
 
-<span class="text-slate-500"># Compute a LineageID for any file</span>
-./bin/vim-cli identity examples/mythos/corpus/upstream/parse.go 'pkg:github/upstream/libparse@v1.2.0'
-<span class="text-emerald-400">SWHID: swh:1:cnt:77c681eaa2443a5c...
-pURL:  pkg:github/upstream/libparse@v1.2.0
-TLSH:  be51859067aae3562b502011...</span>
-
-<span class="text-slate-500"># Compare two files by similarity</span>
-./bin/vim-cli similarity examples/mythos/corpus/upstream/parse.go examples/mythos/corpus/patched-fork/parse.go
-<span class="text-emerald-400">TLSH distance: 25
-Result: HIGH similarity (likely same code, minor edits)</span>
-
-<span class="text-slate-500"># Trace a Mythos finding across a corpus of forks &amp; copies</span>
-./bin/vim-cli query examples/mythos/findings.json examples/mythos/corpus
-<span class="text-emerald-400">CONFIRMED · byte-identical copies of the vulnerable code (2):
-  - upstream/parse.go
-  - verbatim-fork/parse.go
-REVIEW · shares lineage, fix may or may not be applied (2):
-  - patched-fork/parse.go      TLSH distance 25
-  - cosmetic-fork/parse.go     TLSH distance 26</span></pre>
-    </div>
-  </div>
+<section class="band next">
+  <h2>What comes next</h2>
+  <ol>
+    <li><b>Foundation</b><p>Apply to the OpenSSF Sandbox and for grants, and bring in the open-source security community.</p></li>
+    <li><b>Scale</b><p>A lasting graph store, code from the Software Heritage archive, and a first connection to GUAC.</p></li>
+    <li><b>Release</b><p>An alpha, then a beta, with help for teams preparing for the Cyber Resilience Act.</p></li>
+  </ol>
+  <p class="lead">VIM is looking for maintainers, research partners, and organisations with a real supply-chain problem. Say hello in <a href="https://slack.openssf.org">#vim on the OpenSSF Slack</a> or on <a href="https://github.com/abduljaleel/vim/issues">GitHub</a>.</p>
 </section>
-
-<!-- Roadmap -->
-<section id="roadmap" class="border-t border-slate-900">
-  <div class="max-w-6xl mx-auto px-6 py-24">
-    <p class="text-sm uppercase tracking-widest text-sky-400 font-medium">Roadmap</p>
-    <h2 class="mt-4 text-3xl sm:text-4xl font-bold tracking-tight">Launch to production.</h2>
-
-    <div class="mt-14 relative">
-      <div class="absolute left-3 top-0 bottom-0 w-px bg-slate-800"></div>
-      <ol class="space-y-10">
-        <li class="pl-12 relative">
-          <span class="absolute left-0 top-1 inline-flex items-center justify-center w-6 h-6 rounded-full border-2 border-sky-500 bg-slate-950 text-xs font-bold text-sky-400">1</span>
-          <h3 class="font-semibold text-lg">Foundation</h3>
-          <p class="text-slate-400 mt-2">OpenSSF Sandbox submission · Alpha-Omega & CRC-P grant applications · OpenSSF community engagement.</p>
-        </li>
-        <li class="pl-12 relative">
-          <span class="absolute left-0 top-1 inline-flex items-center justify-center w-6 h-6 rounded-full border-2 border-slate-700 bg-slate-950 text-xs font-bold text-slate-400">2</span>
-          <h3 class="font-semibold text-lg">Technical build</h3>
-          <p class="text-slate-400 mt-2">JanusGraph + Cassandra core · Software Heritage ingestion · Phase 1 GUAC integration · Mythos / Project Glasswing vulnerability report tie-in.</p>
-        </li>
-        <li class="pl-12 relative">
-          <span class="absolute left-0 top-1 inline-flex items-center justify-center w-6 h-6 rounded-full border-2 border-slate-700 bg-slate-950 text-xs font-bold text-slate-400">3</span>
-          <h3 class="font-semibold text-lg">Community & market</h3>
-          <p class="text-slate-400 mt-2">Alpha release · EU CRA compliance outreach · OpenSSF Incubation application · Beta release with Phase 1 GUAC integration complete.</p>
-        </li>
-      </ol>
-    </div>
-  </div>
-</section>
-
-<!-- Contact / CTA -->
-<section id="contact" class="border-t border-slate-900 bg-gradient-to-b from-slate-950 to-slate-900">
-  <div class="max-w-4xl mx-auto px-6 py-24 text-center">
-    <h2 class="text-3xl sm:text-4xl font-bold tracking-tight">Get involved.</h2>
-    <p class="mt-6 text-lg text-slate-300">
-      VIM is pre-launch. We are recruiting maintainers, research partners, and design-partner organisations with real supply chain compliance problems.
-    </p>
-    <div class="mt-10 flex flex-wrap gap-3 justify-center">
-      <a href="https://github.com/abduljaleel/vim" class="inline-flex items-center gap-2 px-5 py-3 rounded-lg bg-white text-slate-900 font-semibold hover:bg-slate-200">Star on GitHub</a>
-      <a href="https://slack.openssf.org" class="inline-flex items-center gap-2 px-5 py-3 rounded-lg border border-slate-700 hover:bg-slate-800">OpenSSF Slack <span class="text-slate-500">#vim</span></a>
-      <a href="mailto:hello@vim-project.org" class="inline-flex items-center gap-2 px-5 py-3 rounded-lg border border-slate-700 hover:bg-slate-800">Contact</a>
-    </div>
-  </div>
-</section>
-
-<!-- Footer -->
-<footer class="border-t border-slate-900">
-  <div class="max-w-6xl mx-auto px-6 py-10 flex flex-wrap items-center justify-between gap-4 text-sm text-slate-500">
-    <div>
-      <span class="text-slate-300 font-semibold">VIM</span>
-    </div>
-    <div class="flex items-center gap-6">
-      <a href="https://github.com/abduljaleel/vim" class="hover:text-slate-200">GitHub</a>
-      <a href="https://github.com/abduljaleel/vim/blob/main/SECURITY.md" class="hover:text-slate-200">Security</a>
-      <a href="https://github.com/abduljaleel/vim/blob/main/GOVERNANCE.md" class="hover:text-slate-200">Governance</a>
-    </div>
-  </div>
-</footer>
-
+</main>
+<footer class="band"><span>VIM, by <a href="https://abduljaleel.xyz/">Abdul Jaleel</a>. Apache 2.0.</span><a href="https://github.com/abduljaleel/vim/blob/main/SECURITY.md">Security</a><a href="https://github.com/abduljaleel/vim/blob/main/GOVERNANCE.md">Governance</a></footer>
+<script src="script.js"></script>
 </body>
 </html>
